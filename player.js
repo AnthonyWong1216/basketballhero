@@ -1,7 +1,10 @@
 'use strict';
 
 function createSkinnedPlayer() {
-  const {mesh,triangles,rest,clips}=PLAYER_DATA;
+  const {rest,clips}=PLAYER_DATA;
+  const mesh=PLAYER_DATA.mesh.slice(), triangles=PLAYER_DATA.triangles.slice();
+  const bodyCount=mesh.length/11, bodyIndices=triangles.length;
+  const jersey=buildYipJersey(mesh,triangles);
   const count=mesh.length/11, normals=new Float32Array(count*3), points=new Float32Array(count*6);
   const xyz=i=>mesh.slice(i*11,i*11+3);
   for(let j=0;j<triangles.length;j+=3) {
@@ -9,7 +12,8 @@ function createSkinnedPlayer() {
     const n=cross(sub(xyz(b),xyz(a)),sub(xyz(c),xyz(a)));
     for(const i of [a,b,c]) for(let k=0;k<3;k++) normals[3*i+k]+=n[k];
   }
-  const original=[], topMask=[], shortsMask=[], colors=new Float32Array(count*3);
+  const original=[], shortsMask=[], colors=new Float32Array(count*3);
+  let indexCount=bodyIndices;
   const lengths=rest.map(([p,parent])=>parent<0?0:Math.hypot(...sub(p,rest[parent][0])));
   for(let i=0;i<count;i++) {
     const [x,y,z]=xyz(i), a=Math.abs(x), grain=.985+.015*Math.cos(i*7.63);
@@ -19,8 +23,6 @@ function createSkinnedPlayer() {
     if(y<.173) color=y<.084?(y<.026?0xadafa7:0xecebe0):0xdbd9d5;
     if(y>1.745 || (y>1.695 && z<.043 && a<.10) || (y>1.713 && z<.092 && a>.068)) color=0x212326;
     original.push(color);
-    const neckline=1.53-.095*(1-clamp(a/.095,0,1));
-    topMask.push(y>1.022 && y<neckline && a<(.187-.04*clamp((y-1.28)/.23,0,1)) ? (a>.135||y>neckline-.013 ? 2 : 1) : 0);
     shortsMask.push(y>.696 && y<=1.022 && a<.252 && z<.22 ? (a>.18||y>.997||y<.717 ? 2 : 1) : 0);
     colors.set(scale(rgb(color),grain),i*3);
     const n=unit(Array.from(normals.subarray(i*3,i*3+3)));
@@ -28,10 +30,12 @@ function createSkinnedPlayer() {
   }
   function setOutfit({top,shorts,topColor,shortsColor}) {
     const paint=(color,fallback)=>rgb(/^#[0-9a-f]{6}$/i.test(color)?parseInt(color.slice(1),16):fallback);
-    const shirt=paint(topColor,0x171922), pants=paint(shortsColor,0x393448), accent=rgb(0xc4a476);
-    for(let i=0;i<count;i++) {
-      const col=top==='yip2'&&topMask[i] ? (topMask[i]===2?accent:shirt)
-        : shorts==='yip2'&&shortsMask[i] ? (shortsMask[i]===2?scale(pants,.54):pants) : rgb(original[i]);
+    const pants=paint(shortsColor,0x393448);
+    const cloth=[paint(topColor,0x171922),rgb(0xc4a476),rgb(0xfff1d9)];
+    indexCount=top==='yip2'?triangles.length:bodyIndices;
+    for(let i=0;i<(top==='yip2'?count:bodyCount);i++) {
+      const col=i>=bodyCount ? cloth[jersey[i-bodyCount]] : shorts==='yip2'&&shortsMask[i]
+        ? (shortsMask[i]===2?scale(pants,.54):pants) : rgb(original[i]);
       colors.set(scale(col,.985+.015*Math.cos(i*7.63)),i*3);
     }
   }
@@ -54,7 +58,7 @@ function createSkinnedPlayer() {
       return [0,1,2].map(k=>(a[j+k]+(b[j+k]-a[j+k])*f)*(mirror&&k===0?-1:1));
     });
   }
-  function update(dt,forward,right) {
+  function update(dt,forward,right,feet,dribble) {
     const kind=Math.abs(right)>Math.abs(forward)*.85?'side':forward>.05?'forward':forward<-.05?'backward':'idle';
     const [start,end]=ranges[kind], step=dt*(kind==='idle'?25:30), period=end-start-6;
     clock+=step;
@@ -66,9 +70,9 @@ function createSkinnedPlayer() {
     }
     const mix=pose?1-Math.exp(-dt*24):1;
     pose=target.map((p,i)=>mix===1?p:add(scale(pose[i],1-mix),scale(p,mix)));
-    return solve(pose);
+    return solve(pose,feet,dribble);
   }
-  function solve(target) {
+  function solve(target,feet,dribble) {
     const pivots=[];
     for(let i=0;i<rest.length;i++) {
       const [,parent]=rest[i];
@@ -80,7 +84,7 @@ function createSkinnedPlayer() {
     // Preserve the captured wrists, but don't inherit the actor's low crouch
     // and clavicle positions directly on the differently proportioned mesh.
     const source=pivots.map(p=>p.slice());
-    const lift=clamp(.90-pivots[0][1],0,.10);
+    const lift=clamp(.90-pivots[0][1],0,.10)-(feet?.blend||0)*.038;
     const blend=(a,b,t)=>add(scale(a,1-t),scale(b,t));
     pivots[0][1]+=lift;
     for(const i of [1,2,3,4]) {
@@ -97,11 +101,25 @@ function createSkinnedPlayer() {
       if(sign*target[0]<.17) target[0]=sign*.17;
       limb(pivots,shoulder,elbow,wrist,target,[sign*.47,-1,-.23]);
     }
-    for(const [hip,knee,foot,sign] of [[9,10,11,1],[16,17,18,-1]]) {
+    for(const [index,[hip,knee,foot,sign]] of [[9,10,11,1],[16,17,18,-1]].entries()) {
       pivots[hip]=add(source[hip],[0,lift,0]);
-      limb(pivots,hip,knee,foot,source[foot],[sign*.12,0,1]);
+      const target=feet?blend(source[foot],feet.targets[index],feet.blend):source[foot];
+      limb(pivots,hip,knee,foot,target,[sign*.12,0,1]);
     }
-    return orient(pivots);
+    const solved=orient(pivots);
+    if(!dribble || dribble.contact===0) return solved;
+    const {side,ball,contact}=dribble, sign=side===0?1:-1;
+    const [root,elbow,wrist]=side===0?[6,7,8]:[13,14,15];
+    // Rotate the palm over the ball, then solve for the wrist that puts the
+    // palm at the top of the ball. Fade back to the capture during free flight.
+    const handAxis=rotation([sign*.04,-.015,.075],[sign*.11,-.64,.78]);
+    const palm=add(ball,[0,.121,0]);
+    const targetWrist=sub(palm,apply(handAxis,[sign*.028,-.024,.076]));
+    limb(pivots,root,elbow,wrist,blend(pivots[wrist],targetWrist,contact),[sign*.45,-1,-.32]);
+    const result=orient(pivots);
+    result.axes[wrist]=rotation([sign*.04,-.015,.075],blend(apply(solved.axes[wrist],[sign*.04,-.015,.075]),apply(handAxis,[sign*.04,-.015,.075]),contact));
+    result.hands[side]=add(pivots[wrist],apply(result.axes[wrist],[sign*.028,-.024,.076]));
+    return result;
   }
   function orient(pivots, fingers=null, planted=false) {
     const axes=[];
@@ -138,7 +156,7 @@ function createSkinnedPlayer() {
     }
     limb(pivots,9,10,11,[.174,.075+jump,-.048],[.11,0,1]);
     limb(pivots,16,17,18,[-.163,.075+jump,.065],[-.08,0,1]);
-    const support=add(ball,[.18+.12*guide,-.083-.30*guide,-.045+.17*guide]);
+    const support=add(ball,[.175+.16*guide,-.083-.28*guide,-.045+.14*guide]);
     const shooting=add(ball,[-.025,-.112,-.095]);
     limb(pivots,6,7,8,support,[.5,-1,.5]);
     limb(pivots,13,14,15,shooting,[-.04,-1,.96]);
@@ -148,7 +166,7 @@ function createSkinnedPlayer() {
     if(base&&mix<1) {
       const p=pivots.map((point,i)=>add(scale(base.pivots[i],1-mix),scale(point,mix)));
       const solved=orient(p,fingers,true);
-      solved.ball=heldBall;
+      solved.ball=add(heldBall,sub(p[15],pivots[15]));
       solved.grip=mix;
       return solved;
     }
@@ -169,7 +187,7 @@ function createSkinnedPlayer() {
         ax[at+3]=t[k]-m[0][k]*p[0]-m[1][k]*p[1]-m[2][k]*p[2];
       }
     }
-    for(let i=0;i<count;i++) {
+    for(let i=0;i<(indexCount===bodyIndices?bodyCount:count);i++) {
       const j=i*11, n=i*3, o=i*6, x=mesh[j], y=mesh[j+1], z=mesh[j+2], nx=normals[n], ny=normals[n+1], nz=normals[n+2];
       let X=0,Y=0,Z=0,NX=0,NY=0,NZ=0;
       for(let k=0;k<4;k++) {
@@ -186,5 +204,88 @@ function createSkinnedPlayer() {
     }
     return points;
   }
-  return {update,shooter,draw,setOutfit,indices:new Uint16Array(triangles)};
+  return {update,shooter,draw,setOutfit,indices:new Uint16Array(triangles),get indexCount(){return indexCount;}};
+}
+
+// A separate skinned cloth surface, fitted to the base mesh in its rest pose.
+// Its own edges and lettering don't depend on the body triangle boundaries.
+function buildYipJersey(mesh,triangles) {
+  const material=[], faces=[], center=.025, hem=1.012, columns=72;
+  const vertex=i=>mesh.slice(11*i,11*i+3);
+  for(let i=0;i<triangles.length;i+=3) {
+    const ids=triangles.slice(i,i+3), p=ids.map(vertex);
+    const lo=Math.min(...p.map(v=>v[1])), hi=Math.max(...p.map(v=>v[1]));
+    if(hi>=hem && lo<=1.54 && p.every(v=>Math.abs(v[0])<.246)) faces.push({ids,p,lo,hi});
+  }
+  function surface(angle,y) {
+    const x=Math.sin(angle), z=Math.cos(angle);
+    let best=null;
+    for(const {ids,p,lo,hi} of faces) {
+      if(y<lo||y>hi) continue;
+      const [a,b,c]=p, ab=sub(b,a), ac=sub(c,a);
+      const plane=v=>v[0]*z-v[2]*x;
+      const e=plane(ab), f=plane(ac), det=ab[1]*f-ac[1]*e;
+      if(Math.abs(det)<1e-9) continue;
+      const py=y-a[1], px=plane([-a[0],0,center-a[2]]);
+      const u=(py*f-ac[1]*px)/det, v=(ab[1]*px-py*e)/det;
+      if(u<-.00001||v<-.00001||u+v>1.00001) continue;
+      const point=add(a,add(scale(ab,u),scale(ac,v)));
+      const radius=point[0]*x+(point[2]-center)*z;
+      // Reject the nearby arm surface, particularly beside the armhole.
+      if(radius>0 && Math.abs(point[0])<.207 && (!best||radius>best.radius)) best={ids,w:[1-u-v,u,v],radius};
+    }
+    return best;
+  }
+  function upper(angle) {
+    const side=Math.abs(Math.sin(angle));
+    const rise=clamp(side/.65,0,1), hole=clamp((side-.65)/.35,0,1);
+    return (Math.cos(angle)>0?1.426:1.479)+(.11-(Math.cos(angle)>0?0:.053))*rise-.204*hole*hole;
+  }
+  function addCloth(angle,y,kind,extra=0) {
+    const x=Math.sin(angle), z=Math.cos(angle);
+    const hit=surface(angle,y)||surface(angle,y-.035)||surface(angle,y-.085);
+    const weights=new Map();
+    if(hit) for(let n=0;n<3;n++) for(let k=0;k<4;k++) {
+      const j=hit.ids[n]*11, bone=mesh[j+3+k];
+      weights.set(bone,(weights.get(bone)||0)+mesh[j+7+k]*Math.max(0,hit.w[n]));
+    }
+    const skin=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4);
+    if(!skin.length) skin.push([2,1]);
+    const total=skin.reduce((sum,[,w])=>sum+w,0);
+    while(skin.length<4) skin.push([0,0]);
+    const index=mesh.length/11, radius=(hit?.radius??.092)+.014+extra;
+    mesh.push(x*radius,y,center+z*radius,...skin.map(([bone])=>bone),...skin.map(([,w])=>w/total));
+    material.push(kind);
+    return index;
+  }
+  function quad(a,b,c,d) { triangles.push(a,b,c,a,c,d); }
+  const levels=22, rings=new Map();
+  function ring(col,row,kind) {
+    col%=columns;
+    const key=(row*columns+col)*2+kind;
+    if(rings.has(key)) return rings.get(key);
+    const angle=col/columns*2*Math.PI, top=upper(angle);
+    const index=addCloth(angle,row===levels?top:hem+(top-hem-.012)*row/(levels-1),kind);
+    rings.set(key,index);
+    return index;
+  }
+  for(let row=0;row<levels;row++) {
+    for(let col=0;col<columns;col++) {
+      const kind=row===levels-1?1:Math.abs(Math.cos((col+.5)/columns*2*Math.PI))<.21?1:0;
+      quad(ring(col,row,kind),ring(col+1,row,kind),ring(col+1,row+1,kind),ring(col,row+1,kind));
+    }
+  }
+  // Block numerals on the front and back. The back uses the same winding
+  // around the torso, so both numbers read correctly from their viewing side.
+  const digit=['111','001','111','100','111'];
+  for(const face of [0,Math.PI]) for(const offset of [-.36,.075]) {
+    for(let row=0;row<5;row++) for(let col=0;col<3;col++) {
+      if(digit[row][col]==='0') continue;
+      const a=face+offset+col*.095, y=1.385-row*.024;
+      const p=addCloth(a,y-.024,2,.004), q=addCloth(a+.095,y-.024,2,.004);
+      const r=addCloth(a+.095,y,2,.004), s=addCloth(a,y,2,.004);
+      quad(p,q,r,s);
+    }
+  }
+  return material;
 }

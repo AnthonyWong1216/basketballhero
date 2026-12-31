@@ -402,7 +402,7 @@ function start() {
       bindGeometry(playerBuffer);
       gl.bufferData(gl.ARRAY_BUFFER,skin,gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,playerIndices);
-      gl.drawElements(gl.TRIANGLES,practice.indices.length,gl.UNSIGNED_SHORT,0);
+      gl.drawElements(gl.TRIANGLES,practice.indexCount,gl.UNSIGNED_SHORT,0);
     }
   }
   function desktop(time) {
