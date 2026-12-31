@@ -9,7 +9,8 @@ function createSkinnedPlayer() {
     const n=cross(sub(xyz(b),xyz(a)),sub(xyz(c),xyz(a)));
     for(const i of [a,b,c]) for(let k=0;k<3;k++) normals[3*i+k]+=n[k];
   }
-  const colors=[], lengths=rest.map(([p,parent])=>parent<0?0:Math.hypot(...sub(p,rest[parent][0])));
+  const original=[], topMask=[], shortsMask=[], colors=new Float32Array(count*3);
+  const lengths=rest.map(([p,parent])=>parent<0?0:Math.hypot(...sub(p,rest[parent][0])));
   for(let i=0;i<count;i++) {
     const [x,y,z]=xyz(i), a=Math.abs(x), grain=.985+.015*Math.cos(i*7.63);
     let color=0xbc886a;
@@ -17,9 +18,22 @@ function createSkinnedPlayer() {
     if(y>.44 && y<.603 && a<.24) color=y>.569||y<.464?0x383f4c:0x777a81;
     if(y<.173) color=y<.084?(y<.026?0xadafa7:0xecebe0):0xdbd9d5;
     if(y>1.745 || (y>1.695 && z<.043 && a<.10) || (y>1.713 && z<.092 && a>.068)) color=0x212326;
-    colors.push(scale(rgb(color),grain));
+    original.push(color);
+    const neckline=1.53-.095*(1-clamp(a/.095,0,1));
+    topMask.push(y>1.022 && y<neckline && a<(.187-.04*clamp((y-1.28)/.23,0,1)) ? (a>.135||y>neckline-.013 ? 2 : 1) : 0);
+    shortsMask.push(y>.696 && y<=1.022 && a<.252 && z<.22 ? (a>.18||y>.997||y<.717 ? 2 : 1) : 0);
+    colors.set(scale(rgb(color),grain),i*3);
     const n=unit(Array.from(normals.subarray(i*3,i*3+3)));
     normals.set(n,i*3);
+  }
+  function setOutfit({top,shorts,topColor,shortsColor}) {
+    const paint=(color,fallback)=>rgb(/^#[0-9a-f]{6}$/i.test(color)?parseInt(color.slice(1),16):fallback);
+    const shirt=paint(topColor,0x29496a), pants=paint(shortsColor,0xa8aeb5), accent=rgb(0xe5e8df);
+    for(let i=0;i<count;i++) {
+      const col=top==='yip2'&&topMask[i] ? (topMask[i]===2?accent:shirt)
+        : shorts==='yip2'&&shortsMask[i] ? (shortsMask[i]===2?scale(pants,.54):pants) : rgb(original[i]);
+      colors.set(scale(col,.985+.015*Math.cos(i*7.63)),i*3);
+    }
   }
   const child=[1,2,3,4,-1,6,7,8,-1,10,11,-1,13,14,15,-1,17,18,-1];
   const identity=[[1,0,0],[0,1,0],[0,0,1]];
@@ -168,9 +182,9 @@ function createSkinnedPlayer() {
       points[o]=position[0]+X*fz+Z*fx; points[o+1]=Y; points[o+2]=position[2]-X*fx+Z*fz;
       const light=(NX*fz+NZ*fx)*sun[0]+NY*sun[1]+(-NX*fx+NZ*fz)*sun[2];
       const shade=.64+.35*Math.max(0,light)+.046*Math.max(0,-light);
-      for(let k=0;k<3;k++) points[o+3+k]=colors[i][k]*shade;
+      for(let k=0;k<3;k++) points[o+3+k]=colors[i*3+k]*shade;
     }
     return points;
   }
-  return {update,shooter,draw,indices:new Uint16Array(triangles)};
+  return {update,shooter,draw,setOutfit,indices:new Uint16Array(triangles)};
 }

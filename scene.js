@@ -312,6 +312,67 @@ function start() {
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,practice.indices,gl.STATIC_DRAW);
   let activeShot=null;
   const cancelShot=()=>{ activeShot=null; practice.cancel(); };
+  function applyOutfit() {
+    const top=$('outfit-top').value, shorts=$('outfit-shorts').value;
+    $('outfit').value=top===shorts?top:'custom';
+    practice.setOutfit({top,shorts,topColor:$('top-color').value,shortsColor:$('shorts-color').value});
+  }
+  $('outfit').addEventListener('change',()=>{
+    $('outfit-top').value=$('outfit-shorts').value=$('outfit').value;
+    applyOutfit();
+  });
+  for(const piece of ['top','shorts']) {
+    $('outfit-'+piece).addEventListener('change',applyOutfit);
+    $(piece+'-color').addEventListener('input',()=>{ $('outfit-'+piece).value='yip2'; applyOutfit(); });
+  }
+  const sample=$('outfit-sample'), sampleContext=sample.getContext('2d',{willReadFrequently:true});
+  let photoRequest=0;
+  function loadOutfitPhoto(source, temporary=false) {
+    const request=++photoRequest, image=new Image();
+    sample.hidden=true;
+    $('outfit-sample-status').textContent='載入照片中…';
+    image.onload=()=>{
+      if(temporary) URL.revokeObjectURL(source);
+      if(request!==photoRequest) return;
+      const ratio=Math.min(1,1000/Math.max(image.naturalWidth,image.naturalHeight));
+      sample.width=Math.max(1,Math.round(image.naturalWidth*ratio));
+      sample.height=Math.max(1,Math.round(image.naturalHeight*ratio));
+      sampleContext.drawImage(image,0,0,sample.width,sample.height);
+      sample.hidden=false;
+      $('outfit-sample-status').textContent='請點擊衣服或短褲上的顏色。';
+    };
+    image.onerror=()=>{
+      if(temporary) URL.revokeObjectURL(source);
+      if(request===photoRequest) $('outfit-sample-status').textContent='請用上方的檔案欄選擇 yip2.jpg。';
+    };
+    image.src=source;
+  }
+  $('outfit-photo').onclick=()=>{
+    cancelShot(); keys.clear(); buttons.clear();
+    $('outfit-picker').showModal();
+    if(photoRequest===0 && location.protocol==='file:') loadOutfitPhoto('charater/yip2.jpg');
+  };
+  $('outfit-file').addEventListener('change',e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    loadOutfitPhoto(URL.createObjectURL(file),true);
+  });
+  sample.addEventListener('click',e=>{
+    const rect=sample.getBoundingClientRect();
+    const x=clamp(Math.floor((e.clientX-rect.left)*sample.width/rect.width),0,sample.width-1);
+    const y=clamp(Math.floor((e.clientY-rect.top)*sample.height/rect.height),0,sample.height-1);
+    try {
+      const pixel=sampleContext.getImageData(x,y,1,1).data;
+      const piece=$('sample-piece').value;
+      $(piece+'-color').value='#'+Array.from(pixel.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('');
+      $('outfit-'+piece).value='yip2';
+      applyOutfit();
+      $('outfit-sample-status').textContent=piece==='top'?'已套用上衣顏色。':'已套用短褲顏色。';
+    } catch {
+      sample.hidden=true;
+      $('outfit-sample-status').textContent='瀏覽器不允許直接從本機路徑取色；請用上方的檔案欄選擇 yip2.jpg。';
+    }
+  });
   const held=k=>keys.has(k)||[...buttons.values()].includes(k);
   function setMode(next) {
     cancelShot(); mode=next; keys.clear(); buttons.clear(); pointers.clear();
@@ -430,7 +491,7 @@ function start() {
     if(mode==='orbit') { e.preventDefault(); zoom=clamp(zoom*Math.exp(clamp(e.deltaY*(e.deltaMode===1?.025:.0012),-.35,.35)),14,100); }
   },{passive:false});
   window.addEventListener('keydown',e=>{
-    if(mode!=='orbit'&&!$('photos').open&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
+    if(mode!=='orbit'&&!$('photos').open&&!$('outfit-picker').open&&!e.target.closest?.('select,input,button,summary')&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>{keys.clear(); buttons.clear(); pointers.clear(); cancelShot();});

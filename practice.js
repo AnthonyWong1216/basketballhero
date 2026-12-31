@@ -1,6 +1,6 @@
 'use strict';
 
-const SHOT_MS=1100;
+const SHOT_MS=1000;
 const RELEASE_SECONDS=.14, RECOVERY_SECONDS=.78;
 const PRACTICE_RIM=[-3.07,3.05,8.65];
 const shotTiming=value=>value<70?'early':value>80?'late':'good';
@@ -146,7 +146,7 @@ function createPractice() {
     drawBasketball(ball,time);
     return athlete.draw(pose,position,facing());
   }
-  return {begin,release,cancel,update,camera,drawPlayer,indices:athlete.indices};
+  return {begin,release,cancel,update,camera,drawPlayer,setOutfit:athlete.setOutfit,indices:athlete.indices};
 }
 
 function drawBasketball(center,time) {

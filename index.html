@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>山邊球場｜3D / VR</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=outfits1">
   <script src="assets/player-data.js" defer></script>
-  <script src="player.js" defer></script>
-  <script src="practice.js" defer></script>
-  <script src="scene.js" defer></script>
+  <script src="player.js?v=outfits1" defer></script>
+  <script src="practice.js?v=outfits1" defer></script>
+  <script src="scene.js?v=outfits1" defer></script>
 </head>
 <body>
   <canvas id="court" aria-label="立體籃球場，可拖動視角"></canvas>
@@ -28,6 +28,14 @@
       <span class="player-icon" aria-hidden="true">Y</span>
       <div><div class="tag">射籃練習</div><strong>Yip</strong><p id="score">命中 0 / 出手 0</p></div>
     </div>
+    <details class="wardrobe" id="wardrobe">
+      <summary>球員換裝</summary>
+      <label>造型 <select id="outfit"><option value="original">原版 Yip</option><option value="yip2">Yip 2</option><option value="custom" disabled>混合搭配</option></select></label>
+      <label>上衣 <select id="outfit-top"><option value="original">原版（無上衣）</option><option value="yip2">運動背心</option></select></label>
+      <label>短褲 <select id="outfit-shorts"><option value="original">原版黑短褲</option><option value="yip2">撞色短褲</option></select></label>
+      <div class="swatches"><label>衣色 <input id="top-color" type="color" value="#29496a"></label><label>褲色 <input id="shorts-color" type="color" value="#a8aeb5"></label></div>
+      <button id="outfit-photo" type="button">從本機照片取色</button>
+    </details>
     <div id="aim" aria-hidden="true">＋</div>
     <div class="shot-ui" id="shot-ui" data-result="idle">
       <div class="tag">出手時機</div>
@@ -61,6 +69,15 @@
       <a data-photo="AE44DAFA-4C46-4F05-BF18-67BCB962E6A9.jpg" target="_blank" rel="noopener"><img alt="山和住宅旁的球場"></a>
       <a data-photo="B43969C3-6525-4F5C-856C-019454A88430.jpg" target="_blank" rel="noopener"><img alt="有樹蔭的球場側面"></a>
     </div>
+  </dialog>
+  <dialog id="outfit-picker" aria-labelledby="outfit-picker-title">
+    <form method="dialog"><button aria-label="關閉取色">✕</button></form>
+    <h2 id="outfit-picker-title">從 yip2.jpg 取色</h2>
+    <p>選擇本機照片，再點照片上的衣服或短褲。照片不會上傳。</p>
+    <p><input id="outfit-file" type="file" accept="image/*" aria-label="選擇本機照片"></p>
+    <p><label>套用到 <select id="sample-piece"><option value="top">上衣</option><option value="shorts">短褲</option></select></label></p>
+    <canvas id="outfit-sample" hidden aria-label="點擊照片取色"></canvas>
+    <p id="outfit-sample-status" role="status"></p>
   </dialog>
 </body>
 </html>
