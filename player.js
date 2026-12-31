@@ -28,7 +28,7 @@ function createSkinnedPlayer() {
   }
   function setOutfit({top,shorts,topColor,shortsColor}) {
     const paint=(color,fallback)=>rgb(/^#[0-9a-f]{6}$/i.test(color)?parseInt(color.slice(1),16):fallback);
-    const shirt=paint(topColor,0x29496a), pants=paint(shortsColor,0xa8aeb5), accent=rgb(0xe5e8df);
+    const shirt=paint(topColor,0x171922), pants=paint(shortsColor,0x393448), accent=rgb(0xc4a476);
     for(let i=0;i<count;i++) {
       const col=top==='yip2'&&topMask[i] ? (topMask[i]===2?accent:shirt)
         : shorts==='yip2'&&shortsMask[i] ? (shortsMask[i]===2?scale(pants,.54):pants) : rgb(original[i]);
