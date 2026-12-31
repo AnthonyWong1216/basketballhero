@@ -68,6 +68,7 @@ function decorateBvhSkeleton(rootBone, scaleFactor) {
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x222024, roughness: 0.8 });
 
   const inv = 1 / Math.max(scaleFactor, 1e-4);
+  const jointMat = skinMat;
   rootBone.updateMatrixWorld(true);
 
   rootBone.traverse(bone => {
@@ -80,6 +81,13 @@ function decorateBvhSkeleton(rootBone, scaleFactor) {
       bone.add(head);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.108 * inv, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
       cap.position.set(0, 0.095 * inv, -0.005 * inv);
+      bone.add(cap);
+    }
+    if (/arm|forearm|upleg|leg|foot|hand/.test(n)) {
+      const jr = /upleg/.test(n) ? 0.072 : /leg/.test(n) ? 0.052 : /arm/.test(n) && !/fore/.test(n) ? 0.05 : /forearm/.test(n) ? 0.038 : 0.032;
+      const jm = /upleg/.test(n) ? shortsMat : /foot/.test(n) ? shoeMat : jointMat;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(jr * inv, 10, 8), jm);
+      cap.castShadow = true;
       bone.add(cap);
     }
     for (const child of bone.children) {
@@ -146,6 +154,7 @@ export function createMocapPlayer(scene) {
 
   let releaseRatio = 0.58;
   let speedScale = 1.0;
+  let yawOffsetRad = 0;
   let shotState = null; // { phase: 'charge' | 'play', released: boolean, elapsed: number }
   let onStatus = () => {};
 
@@ -267,6 +276,17 @@ export function createMocapPlayer(scene) {
     const { skeleton, clip } = await bvhLoader.loadAsync(url);
     const rootBone = skeleton.bones[0];
 
+    // Recenter root horizontal X/Z relative to frame 0 so any BVH stays on the player's spot
+    for (const track of clip.tracks) {
+      if (track.name.endsWith('.position') && track.values.length >= 3) {
+        const x0 = track.values[0], z0 = track.values[2];
+        for (let i = 0; i < track.values.length; i += 3) {
+          track.values[i] -= x0;
+          track.values[i + 2] -= z0;
+        }
+      }
+    }
+
     // If a GLB character is loaded and matches BVH bone names, bind directly to it!
     if (active && rigType === 'glb' && modelRoot) {
       const remapped = remapClipToTarget(clip, modelRoot);
@@ -324,6 +344,7 @@ export function createMocapPlayer(scene) {
   }
 
   async function loadFile(file, targetSlot = null) {
+    yawOffsetRad = 0;
     const ext = file.name.split('.').pop().toLowerCase();
     const url = URL.createObjectURL(file);
     try {
@@ -353,7 +374,16 @@ export function createMocapPlayer(scene) {
         if (p.toLowerCase().endsWith('.bvh')) await loadBVH(p, manifest.dribble, 'dribble');
         else await loadGLB(p, manifest.dribble, 'dribble');
       }
-      if (typeof manifest.releaseRatio === 'number') releaseRatio = manifest.releaseRatio;
+      if (typeof manifest.releaseRatio === 'number') {
+        releaseRatio = manifest.releaseRatio;
+        const slider = document.getElementById('mocap-release');
+        const label = document.getElementById('mocap-release-val');
+        if (slider) slider.value = String(Math.round(releaseRatio * 100));
+        if (label) label.textContent = `${Math.round(releaseRatio * 100)}%`;
+      }
+      if (typeof manifest.yawOffset === 'number') {
+        yawOffsetRad = THREE.MathUtils.degToRad(manifest.yawOffset);
+      }
       return true;
     } catch {
       return false;
@@ -398,7 +428,7 @@ export function createMocapPlayer(scene) {
   function update(dt, position, facing, speed, chargeProgress, onRelease) {
     if (!active || !mixer) return false;
     container.position.set(position[0], position[1], position[2]);
-    container.rotation.y = Math.atan2(facing[0], facing[2]);
+    container.rotation.y = Math.atan2(facing[0], facing[2]) + yawOffsetRad;
 
     if (shotState && actions.shot) {
       const clipDur = Math.max(clips.shot.duration, 0.1);
