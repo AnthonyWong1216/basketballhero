@@ -115,28 +115,31 @@ export function createPractice(threeScene) {
   threeScene.add(group);
   const mocap = createMocapPlayer(group);
 
-  // Built-in Yip dynamic Three.js BufferGeometry (hidden when GLB/BVH mocap is active)
+  // Built-in Yip dynamic Three.js PBR Skinned Mesh (hidden when GLB/BVH mocap is active)
   const yipGeo = new THREE.BufferGeometry();
   const initVerts = athlete.draw(athlete.update(0, 0, 0, null, null), position, [1, 0, 0]);
   const vCount = initVerts.length / 6;
   const yipPos = new Float32Array(vCount * 3);
+  const yipNorm = new Float32Array(vCount * 3);
   const yipCol = new Float32Array(vCount * 3);
   yipGeo.setAttribute('position', new THREE.BufferAttribute(yipPos, 3));
+  yipGeo.setAttribute('normal', new THREE.BufferAttribute(yipNorm, 3));
   yipGeo.setAttribute('color', new THREE.BufferAttribute(yipCol, 3));
   yipGeo.setIndex(new THREE.BufferAttribute(athlete.indices, 1));
   const yipMesh = new THREE.Mesh(
     yipGeo,
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0.04, side: THREE.DoubleSide })
   );
+  yipMesh.castShadow = true;
+  yipMesh.receiveShadow = true;
   yipMesh.frustumCulled = false;
   group.add(yipMesh);
 
   const ballMesh = createBasketballMesh();
   group.add(ballMesh);
 
-  const playerShadow = createShadowDisc(.38, .31);
-  const ballShadow = createShadowDisc(.14, .115);
-  group.add(playerShadow, ballShadow);
+  const ballShadow = createShadowDisc(.135, .11);
+  group.add(ballShadow);
 
   // Subtle animated net swish ring on the practice rim
   const swishMesh = new THREE.Mesh(
@@ -331,8 +334,6 @@ export function createPractice(threeScene) {
   }
 
   function updateVisuals(time, dt) {
-    playerShadow.position.set(position[0], 0.024, position[2]);
-
     let ball;
     if (flight) {
       const t = Math.max(0, (time - flight.time) / 1000) / flight.duration;
@@ -370,13 +371,16 @@ export function createPractice(threeScene) {
 
     if (!mocap.active && pose) {
       const skin = athlete.draw(pose, position, facing());
+      const wn = athlete.worldNormals;
       const toLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       for (let i = 0; i < vCount; i++) {
         const o = i * 6, p = i * 3;
         yipPos[p] = skin[o]; yipPos[p + 1] = skin[o + 1]; yipPos[p + 2] = skin[o + 2];
+        yipNorm[p] = wn[p]; yipNorm[p + 1] = wn[p + 1]; yipNorm[p + 2] = wn[p + 2];
         yipCol[p] = toLinear(skin[o + 3]); yipCol[p + 1] = toLinear(skin[o + 4]); yipCol[p + 2] = toLinear(skin[o + 5]);
       }
       yipGeo.attributes.position.needsUpdate = true;
+      yipGeo.attributes.normal.needsUpdate = true;
       yipGeo.attributes.color.needsUpdate = true;
       // Sync draw groups for outfit visibility (body / jersey / shorts)
       yipGeo.clearGroups();

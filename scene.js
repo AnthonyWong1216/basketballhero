@@ -20,16 +20,16 @@ Object.assign(globalThis, { clamp, TAU, add, sub, scale, dot, cross, unit, rgb, 
 
 let seed = 173;
 function random() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
-const posArr = [], colArr = [];
+const posArr = [], colArr = [], uvArr = [];
 
 const toLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 
-function tri(a, b, c, color, lit = false) {
-  const shade = lit ? .68 + .32 * Math.max(0, dot(unit(cross(sub(b,a), sub(c,a))), sun)) : 1;
-  const values = scale(rgb(color), shade).map(toLinear);
+function tri(a, b, c, color) {
+  const values = rgb(color).map(toLinear);
   for (const p of [a, b, c]) {
     posArr.push(p[0], p[1], p[2]);
     colArr.push(values[0], values[1], values[2]);
+    uvArr.push(p[0] * 0.25, p[2] * 0.25);
   }
 }
 function quad(a, b, c, d, color, lit) { tri(a, b, c, color, lit); tri(a, c, d, color, lit); }
@@ -246,8 +246,28 @@ function buildCourtGeometry() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
-  posArr.length = 0; colArr.length = 0;
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+  geo.computeVertexNormals();
+  posArr.length = 0; colArr.length = 0; uvArr.length = 0;
   return geo;
+}
+
+function createCourtSurfaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f2f2f2';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 6500; i++) {
+    const x = (i * 97) % 256, y = (i * 53 + Math.floor(i / 256) * 19) % 256;
+    const v = 228 + ((i * 29) % 28);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createSkyDome() {
@@ -285,50 +305,55 @@ function start() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.xr.enabled = true;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xdbe0cf, 38, 225);
+  scene.fog = new THREE.Fog(0xdbe0cf, 45, 235);
 
   const camera = new THREE.PerspectiveCamera(45, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.12, 600);
   const xrRig = new THREE.Group();
   xrRig.add(camera);
   scene.add(xrRig);
 
-  // Outdoor daylight for Three.js PBR models (Mixamo/DeepMotion GLB & BVH & Basketball)
-  scene.add(new THREE.HemisphereLight(0xd9ecf5, 0x6c7c66, 1.1));
-  const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.45);
-  dirLight.position.set(-22, 34, 18);
+  // Real outdoor golden-daylight PBR lighting & soft shadows
+  scene.add(new THREE.HemisphereLight(0xc8e4f8, 0x5c6d58, 0.95));
+  const dirLight = new THREE.DirectionalLight(0xfff1d6, 2.05);
+  dirLight.position.set(-28, 42, 22);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.set(1024, 1024);
-  dirLight.shadow.camera.near = 5;
-  dirLight.shadow.camera.far = 90;
-  dirLight.shadow.camera.left = -28;
-  dirLight.shadow.camera.right = 12;
-  dirLight.shadow.camera.top = 24;
-  dirLight.shadow.camera.bottom = -8;
+  dirLight.shadow.mapSize.set(2048, 2048);
+  dirLight.shadow.bias = -0.0005;
+  dirLight.shadow.normalBias = 0.03;
+  dirLight.shadow.camera.near = 6;
+  dirLight.shadow.camera.far = 115;
+  dirLight.shadow.camera.left = -36;
+  dirLight.shadow.camera.right = 16;
+  dirLight.shadow.camera.top = 28;
+  dirLight.shadow.camera.bottom = -14;
   scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x9ec4e8, 0.45);
+  fillLight.position.set(24, 18, -16);
+  scene.add(fillLight);
 
   scene.add(createSkyDome());
 
   const courtGeo = buildCourtGeometry();
   const courtMesh = new THREE.Mesh(
     courtGeo,
-    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: createCourtSurfaceTexture(),
+      roughness: 0.84,
+      metalness: 0.03,
+      side: THREE.DoubleSide,
+    })
   );
+  courtMesh.castShadow = true;
+  courtMesh.receiveShadow = true;
   scene.add(courtMesh);
-
-  // Subtle shadow-receiving plane on the practice court for GLB/BVH shadows
-  const shadowFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(32, 20),
-    new THREE.ShadowMaterial({ opacity: 0.24 })
-  );
-  shadowFloor.rotation.x = -Math.PI / 2;
-  shadowFloor.position.set(-15.5, 0.025, 8.65);
-  shadowFloor.receiveShadow = true;
-  scene.add(shadowFloor);
 
   let mode = 'orbit', az = .30, elevation = .60, zoom = 59;
   const spawn = [-7, 1.68, 13.3];

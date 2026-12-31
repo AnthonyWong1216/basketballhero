@@ -7,7 +7,7 @@ function createSkinnedPlayer() {
   const jersey=buildYipJersey(mesh,triangles);
   const shortsStart=mesh.length/11, shortsIndexStart=triangles.length;
   const shortsCloth=buildYipShorts(mesh,triangles);
-  const count=mesh.length/11, normals=new Float32Array(count*3), points=new Float32Array(count*6);
+  const count=mesh.length/11, normals=new Float32Array(count*3), worldNormals=new Float32Array(count*3), points=new Float32Array(count*6);
   const xyz=i=>mesh.slice(i*11,i*11+3);
   for(let j=0;j<triangles.length;j+=3) {
     const a=triangles[j], b=triangles[j+1], c=triangles[j+2];
@@ -207,13 +207,13 @@ function createSkinnedPlayer() {
         Z+=w*(ax[a+8]*x+ax[a+9]*y+ax[a+10]*z+ax[a+11]); NZ+=w*(ax[a+8]*nx+ax[a+9]*ny+ax[a+10]*nz);
       }
       points[o]=position[0]+X*fz+Z*fx; points[o+1]=Y; points[o+2]=position[2]-X*fx+Z*fz;
-      const light=(NX*fz+NZ*fx)*sun[0]+NY*sun[1]+(-NX*fx+NZ*fz)*sun[2];
-      const shade=.64+.35*Math.max(0,light)+.046*Math.max(0,-light);
-      for(let k=0;k<3;k++) points[o+3+k]=colors[i*3+k]*shade;
+      const wnx=NX*fz+NZ*fx, wny=NY, wnz=-NX*fx+NZ*fz, nl=Math.hypot(wnx,wny,wnz)||1;
+      worldNormals[n]=wnx/nl; worldNormals[n+1]=wny/nl; worldNormals[n+2]=wnz/nl;
+      for(let k=0;k<3;k++) points[o+3+k]=colors[i*3+k];
     }
     return points;
   }
-  return {update,shooter,draw,setOutfit,indices:new Uint16Array(triangles),parts};
+  return {update,shooter,draw,setOutfit,indices:new Uint16Array(triangles),parts,worldNormals};
 }
 
 // A separate skinned cloth surface, fitted to the base mesh in its rest pose.
