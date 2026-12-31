@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>山邊球場｜3D / VR</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="assets/player-data.js" defer></script>
+  <script src="player.js" defer></script>
+  <script src="practice.js" defer></script>
+  <script src="scene.js" defer></script>
+</head>
+<body>
+  <canvas id="court" aria-label="立體籃球場，可拖動視角"></canvas>
+  <header class="intro">
+    <div class="tag"><span></span> COURT STUDY / 01</div>
+    <h1>山邊球場</h1>
+    <p>四張照片重建・3D / VR 場景</p>
+  </header>
+  <nav class="tools" aria-label="視角模式">
+    <button id="orbit" type="button" aria-pressed="true">環看全場</button>
+    <button id="walk" type="button" aria-pressed="false">走進球場</button>
+    <button id="practice" type="button" aria-pressed="false">操控 Yip</button>
+    <button id="vr" type="button">進入 VR</button>
+  </nav>
+  <section id="practice-hud" hidden aria-label="Yip 投籃練習">
+    <div class="player-card">
+      <span class="player-icon" aria-hidden="true">Y</span>
+      <div><div class="tag">射籃練習</div><strong>Yip</strong><p id="score">命中 0 / 出手 0</p></div>
+    </div>
+    <div id="aim" aria-hidden="true">＋</div>
+    <div class="shot-ui" id="shot-ui" data-result="idle">
+      <div class="tag">出手時機</div>
+      <div class="shot-gauge">
+        <meter id="charge" min="0" max="100" value="0" aria-label="投籃蓄力百分比"></meter>
+        <div class="shot-track" aria-hidden="true"><i id="charge-fill"></i><b></b></div>
+        <span class="sweet-label">70–80%</span>
+      </div>
+      <strong id="charge-value" aria-hidden="true">0%</strong>
+      <p id="shot-result" role="status">按住右鍵</p>
+    </div>
+    <button id="shoot" type="button" aria-label="按住蓄力，放開投籃">按住投籃</button>
+  </section>
+  <div id="move" class="move" hidden aria-label="移動">
+    <button data-key="KeyW" aria-label="向前">↑</button>
+    <button data-key="KeyA" aria-label="向左">←</button>
+    <button data-key="KeyS" aria-label="向後">↓</button>
+    <button data-key="KeyD" aria-label="向右">→</button>
+  </div>
+  <footer class="info">
+    <div><div class="tag" id="mode">01 / 全場視角</div><p id="hint">拖曳旋轉 · 滾輪或雙指縮放</p><p id="notice" role="status" hidden></p></div>
+    <button id="references" type="button" hidden>原始照片 <span>04 ↗</span></button>
+  </footer>
+  <dialog id="photos" aria-labelledby="photos-title">
+    <form method="dialog"><button aria-label="關閉照片">✕</button></form>
+    <h2 id="photos-title">原始照片</h2>
+    <p>場地配置和建物是依照片估算，並非實景掃描。</p>
+    <div class="photos">
+      <a data-photo="2AEDFC29-FDD4-4C41-AE90-D05EA89F1354.jpg" target="_blank" rel="noopener"><img alt="球場全景"></a>
+      <a data-photo="2F09229F-BE21-4019-A2BF-1E3CEDC8A579.jpg" target="_blank" rel="noopener"><img alt="雙面籃架細節"></a>
+      <a data-photo="AE44DAFA-4C46-4F05-BF18-67BCB962E6A9.jpg" target="_blank" rel="noopener"><img alt="山和住宅旁的球場"></a>
+      <a data-photo="B43969C3-6525-4F5C-856C-019454A88430.jpg" target="_blank" rel="noopener"><img alt="有樹蔭的球場側面"></a>
+    </div>
+  </dialog>
+</body>
+</html>
