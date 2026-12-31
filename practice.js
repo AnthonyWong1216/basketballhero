@@ -189,7 +189,7 @@ function createPractice() {
     return athlete.draw(pose,position,facing());
   }
   return {begin,release,cancel,update,camera,drawPlayer,setOutfit:athlete.setOutfit,
-    indices:athlete.indices,get indexCount(){return athlete.indexCount;}};
+    indices:athlete.indices,parts:athlete.parts};
 }
 
 function drawBasketball(center,time) {

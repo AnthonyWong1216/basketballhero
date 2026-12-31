@@ -31,7 +31,7 @@ button:disabled { opacity: .55; cursor: wait; }
 #aim { position: fixed; transform: translate(-50%,-50%); font: 800 23px/1 system-ui,sans-serif; text-shadow: 0 1px 4px #000; pointer-events: none; }
 .shot-ui { top: 47%; right: clamp(12px, 4vw, 52px); transform: translateY(-35%); width: 112px; padding: 10px 9px; pointer-events: none; --shot-color: #ff746f; }
 .shot-ui[data-result="good"] { --shot-color: #6ceea0; }
-.shot-gauge { position: relative; height: clamp(74px, 16vh, 122px); margin: 7px 0; }
+.shot-gauge { position: relative; height: clamp(22.2px, 4.8vh, 36.6px); margin: 7px 0; }
 #charge { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .shot-track { position: absolute; inset: 0 auto 0 0; width: 23px; overflow: hidden; border: 1px solid #ffffff70; border-radius: 6px; background: #091515; }
 .shot-track i { position: absolute; inset: auto 0 0; height: 0%; background: var(--shot-color); }
