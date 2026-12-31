@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPractice } from './practice.js?v=run1';
+import { createPractice } from './practice.js?v=novr1';
 
 // Geometry is in metres. Four adjacent courts approximate the photo layout.
 const canvas = document.querySelector('#court');
@@ -310,15 +310,11 @@ function start() {
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.xr.enabled = true;
-
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xdbe0cf, 45, 235);
 
   const camera = new THREE.PerspectiveCamera(45, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.12, 600);
-  const xrRig = new THREE.Group();
-  xrRig.add(camera);
-  scene.add(xrRig);
+  scene.add(camera);
 
   // Real outdoor golden-daylight PBR lighting & soft shadows
   scene.add(new THREE.HemisphereLight(0xc8e4f8, 0x5c6d58, 0.95));
@@ -360,7 +356,7 @@ function start() {
   let mode = 'orbit', az = .30, elevation = .60, zoom = 59;
   const spawn = [-7, 1.68, 13.3];
   let player = [...spawn], yaw = 2.7, pitch = -.07;
-  let session = null, previous = performance.now();
+  let previous = performance.now();
   const keys = new Set(), pointers = new Map(), buttons = new Map();
 
   const practice = createPractice(scene);
@@ -389,7 +385,7 @@ function start() {
     stickF = -y * amount; stickR = x * amount;
   }
   joystick.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || stickId !== null || mode !== 'practice' || session) return;
+    if (e.button !== 0 || stickId !== null || mode !== 'practice') return;
     e.preventDefault();
     stickId = e.pointerId;
     joystick.setPointerCapture(stickId);
@@ -413,6 +409,7 @@ function start() {
     $('outfit-' + piece).addEventListener('change', applyOutfit);
     $(piece + '-color').addEventListener('input', () => { $('outfit-' + piece).value = 'yip2'; applyOutfit(); });
   }
+  applyOutfit();
 
   // Mocap / GLB / BVH controls
   async function handleMocapUpload(file, slot) {
@@ -565,7 +562,6 @@ function start() {
           eye = player; target = add(eye, walkDirection());
         }
       }
-      xrRig.position.set(0, 0, 0);
       camera.position.set(eye[0], eye[1], eye[2]);
       camera.lookAt(target[0], target[1], target[2]);
       camera.updateMatrixWorld();
@@ -598,7 +594,7 @@ function start() {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => pointers.delete(e.pointerId));
   canvas.addEventListener('contextmenu', e => { if (mode === 'practice') e.preventDefault(); });
   canvas.addEventListener('mousedown', e => {
-    if (e.button !== 2 || mode !== 'practice' || session || activeShot !== null) return;
+    if (e.button !== 2 || mode !== 'practice' || activeShot !== null) return;
     e.preventDefault();
     if (practice.begin(performance.now())) activeShot = 'mouse';
   });
@@ -606,7 +602,7 @@ function start() {
     if (e.button === 2 && activeShot === 'mouse') { activeShot = null; practice.release(performance.now()); }
   });
   $('shoot').addEventListener('pointerdown', e => {
-    if (e.button !== 0 || mode !== 'practice' || session || activeShot !== null || !practice.begin(performance.now())) return;
+    if (e.button !== 0 || mode !== 'practice' || activeShot !== null || !practice.begin(performance.now())) return;
     e.preventDefault();
     activeShot = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -622,7 +618,7 @@ function start() {
   }, { passive: false });
   window.addEventListener('keydown', e => {
     if ($('photos').open || $('outfit-picker').open || e.target.closest?.('select,input,textarea,summary')) return;
-    if (mode === 'practice' && !session && e.code === 'KeyE') {
+    if (mode === 'practice' && e.code === 'KeyE') {
       e.preventDefault();
       if (!e.repeat) practice.tryLayup(performance.now());
     } else if ((mode !== 'orbit' && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) ||
@@ -631,7 +627,7 @@ function start() {
     }
   });
   $('dash').addEventListener('pointerdown', e => {
-    if (e.button !== 0 || mode !== 'practice' || session || dashHold !== null) return;
+    if (e.button !== 0 || mode !== 'practice' || dashHold !== null) return;
     e.preventDefault();
     dashHold = { id: e.pointerId, start: performance.now() };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -649,33 +645,6 @@ function start() {
     button.addEventListener('pointerdown', e => { buttons.set(e.pointerId, button.dataset.key); button.setPointerCapture(e.pointerId); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, e => buttons.delete(e.pointerId));
   }
-
-  $('vr').onclick = async () => {
-    if (!navigator.xr || !window.isSecureContext || location.protocol === 'file:') {
-      notice('VR 需要支援 WebXR 的頭盔瀏覽器，並從 HTTPS 或本機 localhost 開啟。'); return;
-    }
-    let active;
-    $('vr').disabled = true;
-    try {
-      active = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
-      session = active;
-      const startPos = mode === 'walk' ? player : spawn;
-      xrRig.position.set(startPos[0], 0, startPos[2]);
-      active.addEventListener('end', () => {
-        if (session === active) session = null;
-        xrRig.position.set(0, 0, 0);
-        $('vr').disabled = false;
-      }, { once: true });
-      resetInput();
-      await renderer.xr.setSession(active);
-      notice('');
-    } catch (error) {
-      if (active) await active.end().catch(() => {});
-      $('vr').disabled = false;
-      notice('無法開啟 VR。請確認頭盔已連線，並使用支援 WebXR 的瀏覽器。');
-      console.warn(error);
-    }
-  };
 }
 
 function notice(text) { $('notice').textContent = text; $('notice').hidden = !text; }
@@ -691,5 +660,5 @@ try { start(); }
 catch (error) {
   console.error(error);
   notice('無法啟動 3D。請在支援 WebGL 並啟用硬體加速的瀏覽器開啟。');
-  for (const id of ['orbit', 'walk', 'practice', 'vr']) $(id).disabled = true;
+  for (const id of ['orbit', 'walk', 'practice']) $(id).disabled = true;
 }

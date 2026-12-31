@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>山邊球場｜3D / VR</title>
+  <title>山邊球場｜3D</title>
   <link rel="stylesheet" href="style.css?v=touch1">
   <script type="importmap">
     {
@@ -15,20 +15,19 @@
   </script>
   <script src="assets/player-data.js" defer></script>
   <script src="player.js?v=drive1" defer></script>
-  <script type="module" src="scene.js?v=run1"></script>
+  <script type="module" src="scene.js?v=novr1"></script>
 </head>
 <body>
   <canvas id="court" aria-label="立體籃球場，可拖動視角"></canvas>
   <header class="intro">
     <div class="tag"><span></span> COURT STUDY / 01</div>
     <h1>山邊球場</h1>
-    <p>四張照片重建・3D / VR 場景</p>
+    <p>四張照片重建・3D 場景</p>
   </header>
   <nav class="tools" aria-label="視角模式">
     <button id="orbit" type="button" aria-pressed="true">環看全場</button>
     <button id="walk" type="button" aria-pressed="false">走進球場</button>
     <button id="practice" type="button" aria-pressed="false">操控 Yip</button>
-    <button id="vr" type="button">進入 VR</button>
   </nav>
   <section id="practice-hud" hidden aria-label="Yip 投籃練習">
     <div class="player-card">
@@ -39,7 +38,7 @@
       <summary>球員換裝</summary>
       <label>造型 <select id="outfit"><option value="original">原版 Yip</option><option value="yip2">Yip 2</option><option value="custom" disabled>混合搭配</option></select></label>
       <label>上衣 <select id="outfit-top"><option value="original">原版（無上衣）</option><option value="yip2">黑金背心</option></select></label>
-      <label>短褲 <select id="outfit-shorts"><option value="original">原版黑短褲</option><option value="yip2">深紫灰短褲</option></select></label>
+      <label>短褲 <select id="outfit-shorts"><option value="original">原版黑短褲</option><option value="yip2" selected>深紫灰短褲</option></select></label>
       <div class="swatches"><label>衣色 <input id="top-color" type="color" value="#171922"></label><label>褲色 <input id="shorts-color" type="color" value="#393448"></label></div>
       <button id="outfit-photo" type="button">從本機照片取色</button>
     </details>
