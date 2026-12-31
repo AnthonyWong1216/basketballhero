@@ -1,21 +1,24 @@
 'use strict';
 
-const SHOT_MS=1000;
-const RELEASE_SECONDS=.14, RECOVERY_SECONDS=.78;
+const SHOT_MS=800;
+const RELEASE_SECONDS=.17, RECOVERY_SECONDS=.76;
 const PRACTICE_RIM=[-3.07,3.05,8.65];
 const shotTiming=value=>value<70?'early':value>80?'late':'good';
 const smooth=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
 const BALL_RADIUS=.121, STRIDE_SECONDS=.40;
-const SET_POSE=[.125,.12,-.155,1.72,.35,0,0];
-const RELEASE_POSE=[.018,.02,-.17,2.15,.39,.54,.08];
-const chargePoses=[[0,[.045,.08,-.115,1.20,.39,0,0]],
-  [.28,[.068,.09,-.12,1.30,.40,0,0]],[.78,SET_POSE]];
+// Compact right-handed jumper: pocket, knee load, eyebrow, high finish.
+const SET_POSE=[.137,.14,-.139,1.66,.322,0,0];
+const RELEASE_POSE=[.012,.018,-.152,2.03,.345,.78,.20];
+const chargePoses=[[0,[.038,.08,-.195,1.02,.395,0,0]],
+  [.17,[.080,.12,-.19,1.13,.37,0,0]],
+  [.36,[.142,.155,-.17,1.36,.365,0,0]],
+  [.60,SET_POSE],[.80,[.119,.10,-.135,1.75,.305,0,0]]];
 const finishPoses=[[0,SET_POSE],[RELEASE_SECONDS,RELEASE_POSE],
-  [.24,[.024,.025,-.17,2.15,.39,1,1]],
-  [.39,[.061,.07,-.17,1.99,.42,1,.92]],
-  [.49,[.146,.13,-.18,1.79,.46,1,.72]],
-  [.65,[.067,.095,-.23,1.28,.42,1,.35]],
-  [RECOVERY_SECONDS,[.045,.08,-.24,1.10,.42,1,.25]]];
+  [.235,[.016,.025,-.152,2.026,.355,1,1]],
+  [.39,[.044,.065,-.16,1.94,.39,1,.97]],
+  [.49,[.159,.16,-.18,1.79,.45,1,.79]],
+  [.62,[.074,.09,-.22,1.33,.43,1,.44]],
+  [RECOVERY_SECONDS,[.041,.08,-.24,1.12,.41,1,.25]]];
 function shotPose(keys,time) {
   const i=keys.findIndex(([at])=>at>time);
   const a=keys[Math.max(0,(i<0?keys.length:i)-1)], b=keys[i]||a;
@@ -27,8 +30,9 @@ function shotPose(keys,time) {
 function dribbleFrame(phase,side,nextSide,height) {
   const floor=BALL_RADIUS+.005, down=.47, free=clamp((phase-.055)/.89,0,1);
   const travel=free<down ? 1-(free/down)**2 : 1-((1-free)/(1-down))**2;
-  const x=(side===0?1:-1)*.365, nextX=(nextSide===0?1:-1)*.365;
-  return {ball:[x+(nextX-x)*smooth(free),floor+(height-floor)*travel,.285+.10*(1-travel)],
+  const x=(side===0?1:-1)*.355, nextX=(nextSide===0?1:-1)*.355;
+  const cross=side!==nextSide;
+  return {ball:[x+(nextX-x)*smooth(free),floor+(height-floor)*travel,.285+(cross?.23:.10)*(1-travel)],
     side:free<down?side:nextSide,contact:1-smooth(Math.min(phase,1-phase)/.135)};
 }
 
@@ -37,6 +41,7 @@ function createPractice() {
   const athlete=createSkinnedPlayer();
   let phase=0, chargeStart=null, pending=null, flight=null, pose=null, side=1, nextSide=1;
   let bounce=dribbleFrame(0,1,1,.92), bounceHeight=.92, strideTime=0, strideBlend=0, strideSpeed=0, strideDir=1;
+  let vx=0, vz=0;
   let made=0, attempts=0;
   const facing=()=>unit([PRACTICE_RIM[0]-position[0],0,PRACTICE_RIM[2]-position[2]]);
   const toWorld=p=>{
@@ -68,7 +73,7 @@ function createPractice() {
     const elapsed=(time-chargeStart)/1000;
     chargeStart=null;
     // Give a quick tap time to pick up the dribble before the upward motion.
-    const lead=Math.max(0,.24-elapsed);
+    const lead=Math.max(0,.29-elapsed);
     pending={time,good,value,result,lead,elapsed,first:shotPose(chargePoses,elapsed+lead)};
     attempts++;
     score();
@@ -80,9 +85,10 @@ function createPractice() {
     for(const key of ['dip','lean']) frame[key]+=(shot.first[key]-set[key])*initial;
     frame.ball=add(frame.ball,scale(sub(shot.first.ball,set.ball),initial));
     // Match the ball to the rising body; land before bending to absorb impact.
-    const air=clamp((t-.054)/.36,0,1);
-    frame.jump=.18*4*air*(1-air);
+    const air=clamp((t-.032)/.385,0,1);
+    frame.jump=.225*4*air*(1-air);
     frame.ball[1]+=frame.jump;
+    frame.toe=.28*(smooth(t/.032)-smooth((t-.04)/.13))+.17*(smooth((t-.31)/.085)-smooth((t-.417)/.045));
     return frame;
   }
   function launch(time,shot) {
@@ -98,16 +104,20 @@ function createPractice() {
   }
   function score() { $('score').textContent=`命中 ${made} / 出手 ${attempts}`; }
   function update(time,dt,forward,right) {
-    const moving=Math.hypot(forward,right);
+    const moving=Math.max(1,Math.hypot(forward,right));
     const shooting=chargeStart!==null||pending!==null;
-    const lateral=!shooting && Math.abs(right)>Math.abs(forward)*.85;
-    const speed=shooting?0:lateral?2.65:3.6;
-    const step=dt*speed/Math.max(1,moving);
-    const x=clamp(position[0]+forward*step,-26,-5.05);
-    const z=clamp(position[2]+right*step,2.0,15.3);
+    const sideways=Math.abs(right)>Math.abs(forward)*.85;
+    const speed=shooting?0:sideways?2.85:3.75;
+    const response=1-Math.exp(-dt*(shooting?24:13));
+    vx+=(forward*speed/moving-vx)*response;
+    vz+=(right*speed/moving-vz)*response;
+    if(Math.abs(vx)<.025) vx=0;
+    if(Math.abs(vz)<.025) vz=0;
+    const x=clamp(position[0]+vx*dt,-26,-5.05);
+    const z=clamp(position[2]+vz*dt,2.0,15.3);
     const dx=x-position[0], dz=z-position[2], distance=Math.hypot(dx,dz);
     position[0]=x; position[2]=z;
-    const striding=lateral&&Math.abs(dz)>1e-6;
+    const striding=Math.abs(dz)>Math.abs(dx)*.85 && dt>0 && Math.abs(dz)/dt>.15;
     const settle=1-Math.exp(-dt*15);
     strideBlend+=(Number(striding)-strideBlend)*settle;
     if(striding) {
@@ -129,24 +139,24 @@ function createPractice() {
     })}:null;
     if(chargeStart===null && !pending && !flight) {
       phase+=dt*(distance>0?2.48:2.18);
-      if(phase>=1) { phase%=1; side=nextSide; nextSide=lateral&&right<0?0:1; }
+      if(phase>=1) { phase%=1; side=nextSide; nextSide=striding&&right<0?0:1; }
     }
-    bounceHeight+=((distance>0?.855:.92)-bounceHeight)*settle;
+    bounceHeight+=((striding?(side!==nextSide?.73:.79):distance>0?.85:.92)-bounceHeight)*settle;
     // Keep the last bounce point during the pickup, rather than cycling a
     // second ball underneath the held one.
     if(!shooting&&!flight) bounce=dribbleFrame(phase,side,nextSide,bounceHeight);
-    const base=athlete.update(dt,distance?forward:0,distance?right:0,feet,bounce);
+    const base=athlete.update(dt,dt?dx/dt:0,dt?dz/dt:0,feet,bounce);
     pose=base;
     if(chargeStart!==null) {
       const held=Math.max(0,(time-chargeStart)/1000);
-      pose=athlete.shooter(shotPose(chargePoses,held),base,smooth(held/.22));
+      pose=athlete.shooter(shotPose(chargePoses,held),base,smooth(held/.20));
     } else if(pending) {
       const age=Math.max(0,(time-pending.time)/1000), t=age-pending.lead;
       if(t<0) {
         const gather=pending.elapsed+Math.min(age,pending.lead);
-        pose=athlete.shooter(shotPose(chargePoses,gather),base,smooth(gather/.22));
+        pose=athlete.shooter(shotPose(chargePoses,gather),base,smooth(gather/.20));
       } else {
-        pose=athlete.shooter(releasePose(pending,t),base,1-smooth((t-.54)/.24));
+        pose=athlete.shooter(releasePose(pending,t),base,1-smooth((t-.53)/.23));
         if(!flight&&t>=RELEASE_SECONDS) launch(pending.time+(pending.lead+RELEASE_SECONDS)*1000,pending);
         if(t>=RECOVERY_SECONDS) pending=null;
       }
@@ -185,23 +195,25 @@ function createPractice() {
       const grip=pose.grip||0;
       ball=toWorld(grip?add(scale(bounce.ball,1-grip),scale(pose.ball,grip)):bounce.ball);
     }
-    drawBasketball(ball,time);
+    const spin=flight?{axis:unit(cross(sub(flight.to,flight.from),[0,1,0])),angle:Math.max(0,time-flight.time)*.016}:null;
+    drawBasketball(ball,time,spin);
     return athlete.draw(pose,position,facing());
   }
   return {begin,release,cancel,update,camera,drawPlayer,setOutfit:athlete.setOutfit,
     indices:athlete.indices,parts:athlete.parts};
 }
 
-function drawBasketball(center,time) {
+function drawBasketball(center,time,spin) {
   const [x,y,z]=center, radius=BALL_RADIUS;
   shadow(x,z,.135,.108,0x535854,.019);
   ellipsoid(x,y,z,radius,radius,radius,0xd37c3e,14,9);
-  const angle=time/440, c=Math.cos(angle), s=Math.sin(angle);
+  const angle=spin?.angle??time/440, axis=spin?.axis??[0,0,1], c=Math.cos(angle), s=Math.sin(angle);
   for(let ring=0;ring<3;ring++) {
     const point=i=>{
       const t=i*TAU/20, a=.122*Math.cos(t), b=.122*Math.sin(t);
       const p=ring===2?[0,a,b]:ring===1?[a,0,b]:[a,b,0];
-      return [x+p[0]*c-p[1]*s,y+p[0]*s+p[1]*c,z+p[2]];
+      const rotated=add(add(scale(p,c),scale(cross(axis,p),s)),scale(axis,dot(axis,p)*(1-c)));
+      return add(center,rotated);
     };
     for(let i=0;i<20;i++) beam(point(i),point(i+1),.0034,0x502b23,3);
   }

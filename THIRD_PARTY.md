@@ -7,4 +7,4 @@
 
 `tools/build_assets.py` regenerates the bundle from the source files. No reference photographs are included in the public repo.
 
-The current authored shot uses [Jr. NBA's shooting tutorial](https://jr.nba.com/shooting/) as a form reference. No LeBron James model, animation, or video is distributed in this project.
+The current authored shot uses [Jr. NBA's shooting tutorial](https://jr.nba.com/shooting/) as a form reference. [NBA 2K8 coverage](https://www.ign.com/articles/2007/10/02/nba-2k8-review) and a local reference screenshot are presentation references only. No NBA 2K game models, animations, or textures, and no LeBron James model, animation, or video are distributed in this project.
