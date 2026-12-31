@@ -4,11 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>山邊球場｜3D / VR</title>
-  <link rel="stylesheet" href="style.css?v=curry1">
+  <link rel="stylesheet" href="style.css?v=three1">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <script src="assets/player-data.js" defer></script>
-  <script src="player.js?v=curry1" defer></script>
-  <script src="practice.js?v=curry1" defer></script>
-  <script src="scene.js?v=cloth1" defer></script>
+  <script src="player.js?v=three1" defer></script>
+  <script type="module" src="scene.js?v=three1"></script>
 </head>
 <body>
   <canvas id="court" aria-label="立體籃球場，可拖動視角"></canvas>
@@ -35,6 +42,16 @@
       <label>短褲 <select id="outfit-shorts"><option value="original">原版黑短褲</option><option value="yip2">深紫灰短褲</option></select></label>
       <div class="swatches"><label>衣色 <input id="top-color" type="color" value="#171922"></label><label>褲色 <input id="shorts-color" type="color" value="#393448"></label></div>
       <button id="outfit-photo" type="button">從本機照片取色</button>
+    </details>
+    <details class="mocap-panel" id="mocap-panel">
+      <summary>動捕 / 模型 (GLB·BVH)</summary>
+      <p id="mocap-status" class="mocap-status">內建 Yip（可拖放 .glb / .bvh）</p>
+      <label class="file-btn">載入球員模型 (.glb/.gltf)<input id="mocap-model" type="file" accept=".glb,.gltf"></label>
+      <label class="file-btn">載入投籃動捕 (.glb/.bvh)<input id="mocap-shot" type="file" accept=".glb,.gltf,.bvh"></label>
+      <label class="file-btn">載入運球動捕 (.glb/.bvh)<input id="mocap-dribble" type="file" accept=".glb,.gltf,.bvh"></label>
+      <label>出手點 <input id="mocap-release" type="range" min="25" max="85" value="58"><span id="mocap-release-val">58%</span></label>
+      <label>速度 <select id="mocap-speed"><option value="1">1.0x 正常</option><option value="0.6">0.6x 慢動作</option><option value="0.35">0.35x 拆解</option></select></label>
+      <button id="mocap-reset" type="button">回復內建 Yip</button>
     </details>
     <div id="aim" aria-hidden="true">＋</div>
     <div class="shot-ui" id="shot-ui" data-result="idle">

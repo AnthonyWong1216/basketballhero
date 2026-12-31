@@ -1,4 +1,5 @@
-'use strict';
+import * as THREE from 'three';
+import { createPractice, PRACTICE_RIM } from './practice.js';
 
 // Geometry is in metres. Four adjacent courts approximate the photo layout.
 const canvas = document.querySelector('#court');
@@ -13,24 +14,34 @@ const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1
 const unit = a => scale(a, 1 / (Math.hypot(...a) || 1));
 const rgb = hex => [16, 8, 0].map(s => ((hex >> s) & 255) / 255);
 const sun = unit([-0.48, 0.83, 0.35]);
+
+// Expose minimal math helpers for the classic player.js script.
+Object.assign(globalThis, { clamp, TAU, add, sub, scale, dot, cross, unit, rgb, sun });
+
 let seed = 173;
 function random() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
-const vertices = [];
+const posArr = [], colArr = [];
+
+const toLinear = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+
 function tri(a, b, c, color, lit = false) {
   const shade = lit ? .68 + .32 * Math.max(0, dot(unit(cross(sub(b,a), sub(c,a))), sun)) : 1;
-  const values = scale(rgb(color), shade);
-  for (const p of [a,b,c]) vertices.push(...p, ...values);
+  const values = scale(rgb(color), shade).map(toLinear);
+  for (const p of [a, b, c]) {
+    posArr.push(p[0], p[1], p[2]);
+    colArr.push(values[0], values[1], values[2]);
+  }
 }
-function quad(a,b,c,d,color,lit) { tri(a,b,c,color,lit); tri(a,c,d,color,lit); }
-function ground(x,z,w,d,color,y=0) {
+function quad(a, b, c, d, color, lit) { tri(a, b, c, color, lit); tri(a, c, d, color, lit); }
+function ground(x, z, w, d, color, y = 0) {
   quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],color);
 }
-function box(x,y,z,w,h,d,color) {
+function box(x, y, z, w, h, d, color) {
   const a=[x-w/2,y-h/2,z-d/2], b=add(a,[w,0,0]), c=add(b,[0,0,d]), e=add(a,[0,0,d]);
   const A=add(a,[0,h,0]), B=add(b,[0,h,0]), C=add(c,[0,h,0]), E=add(e,[0,h,0]);
   for (const face of [[a,b,c,e],[A,E,C,B],[a,A,B,b],[b,B,C,c],[c,C,E,e],[e,E,A,a]]) quad(...face,color,true);
 }
-function beam(a,b,r,color,sides=6) {
+function beam(a, b, r, color, sides = 6) {
   const axis=unit(sub(b,a)), u=unit(cross(axis, Math.abs(axis[1])>.95?[1,0,0]:[0,1,0])), v=cross(axis,u);
   const offset=i=>add(scale(u,r*Math.cos(i*TAU/sides)),scale(v,r*Math.sin(i*TAU/sides)));
   for(let i=0;i<sides;i++) {
@@ -39,11 +50,11 @@ function beam(a,b,r,color,sides=6) {
     tri(a,add(a,q),add(a,p),color,true); tri(b,add(b,p),add(b,q),color,true);
   }
 }
-function stripe(x,z,X,Z,width,color,y=.013) {
+function stripe(x, z, X, Z, width, color, y = .013) {
   const d=Math.hypot(X-x,Z-z) || 1, a=-(Z-z)*width/(2*d), b=(X-x)*width/(2*d);
   quad([x+a,y,z+b],[X+a,y,Z+b],[X-a,y,Z-b],[x-a,y,z-b],color);
 }
-function arc(x,z,r,start,end,color,width=0,y=.012) {
+function arc(x, z, r, start, end, color, width = 0, y = .012) {
   const n=Math.ceil(Math.abs(end-start)*12);
   const point=(i,R)=>[x+R*Math.cos(start+(end-start)*i/n),y,z+R*Math.sin(start+(end-start)*i/n)];
   for(let i=0;i<n;i++) {
@@ -51,7 +62,7 @@ function arc(x,z,r,start,end,color,width=0,y=.012) {
     else tri([x,y,z],point(i,r),point(i+1,r),color);
   }
 }
-function ellipsoid(x,y,z,rx,ry,rz,color,n=10,m=6,rough=0,lit=true) {
+function ellipsoid(x, y, z, rx, ry, rz, color, n = 10, m = 6, rough = 0, lit = true) {
   const rings=[];
   for(let j=0;j<=m;j++) {
     const p=j*Math.PI/m, ring=[];
@@ -68,7 +79,7 @@ function ellipsoid(x,y,z,rx,ry,rz,color,n=10,m=6,rough=0,lit=true) {
 }
 
 const white=0xf7f1e2, green=0x518977, blue=0x4386a5, orange=0xe5a15c, steel=0x31524a;
-function court(cx,cz,redEnd) {
+function court(cx, cz, redEnd) {
   ground(cx,cz,28,15,0x747d81,.002);
   const line=(x,z,X,Z,w=.055)=>stripe(cx+x,cz+z,cx+X,cz+Z,w,white,.022);
   for(const z of [-7.5,7.5]) line(-14,z,14,z);
@@ -93,7 +104,7 @@ function court(cx,cz,redEnd) {
     line(s*8.2,-2.45,s*8.2,2.45);
   }
 }
-function hoop(x,z,facing) {
+function hoop(x, z, facing) {
   const face=x+facing*.037, rim=x+facing*.37;
   box(x,3.48,z,.07,1.08,1.85,0xf3f4e9);
   for(const zz of [-.895,.895]) box(face,3.48,z+zz,.015,1.05,.035,0x253438);
@@ -112,10 +123,8 @@ function hoop(x,z,facing) {
     beam(ring(i,.155,2.75),ring(i+1,.155,2.75),.006,white,3);
   }
 }
-function rack(x,z,faces) {
-  const board=2.7, lower=3.09, upper=3.82;
-  // Mount the truss behind the panel so its crossbars don't show on the face.
-  const mount=board-.085;
+function rack(x, z, faces) {
+  const board=2.7, lower=3.09, upper=3.82, mount=board-.085;
   for(const q of [-.57,.57]) {
     box(x,.9,z+q,.28,1.8,.28,0x233b38);
     beam([x,1.6,z+q],[x,upper,z+q],.1,steel,8);
@@ -135,13 +144,13 @@ function rack(x,z,faces) {
     hoop(x+s*board,z,s);
   }
 }
-function shadow(x,z,rx,rz,color,y=.009) {
+function shadow(x, z, rx, rz, color, y = .009) {
   for(let i=0;i<20;i++) {
     const p=j=>[x+rx*Math.cos(j*TAU/20),y,z+rz*Math.sin(j*TAU/20)];
     tri([x,y,z],p(i),p(i+1),color);
   }
 }
-function lamp(x,z) {
+function lamp(x, z) {
   beam([x,0,z],[x,8.7,z],.075,0x303d38,8);
   box(x,.15,z,.5,.3,.5,0x858a7e);
   beam([x-.72,8.5,z],[x+.72,8.5,z],.042,0x384541);
@@ -150,18 +159,17 @@ function lamp(x,z) {
     box(x+q,8.54,z+.118,.45,.17,.012,0xffedcc);
   }
 }
-function fence(x,z,X,Z,height) {
+function fence(x, z, X, Z, height) {
   const length=Math.hypot(X-x,Z-z), dx=(X-x)/length, dz=(Z-z)/length;
   const p=(t,y)=>[x+t*dx,y,z+t*dz];
   for(let t=0;t<length;t+=3.1) beam(p(t,0),p(t,height+.12),.042,steel,5);
   for(const y of [.17,height]) beam(p(0,y),p(length,y),.031,steel,5);
-  // Diagonal wire mesh is kept sparse enough to read in motion.
   for(const s of [-1,1]) for(let t=-height;t<length+height;t+=.32) {
     const a=Math.max(0,s>0?-t:t-length), b=Math.min(height,s>0?length-t:t);
     if(b>a) beam(p(t+s*a,a),p(t+s*b,b),.0065,0x54756b,3);
   }
 }
-function tree(x,z,size) {
+function tree(x, z, size) {
   shadow(x+size*.32,z-size*.33,size*.53,size*.33,0x53664c,-.018);
   const trunk=[x+(random()-.5)*size*.19,size*.61,z+(random()-.5)*size*.19];
   beam([x,-.025,z],trunk,size*.033,0x635a41,7);
@@ -173,7 +181,7 @@ function tree(x,z,size) {
     ellipsoid(X,Y,Z,w,w*.79,w*.94,hues[i%hues.length],8,5,.34);
   }
 }
-function tower(x,z,w,d,h,color) {
+function tower(x, z, w, d, h, color) {
   box(x,h/2,z,w,h,d,color);
   box(x,h+.22,z,w*.79,.45,d*.82,0xd7c6b2);
   box(x+w*.27,h/2,z+d*.51,w*.125,h,.15,0xb98070);
@@ -188,7 +196,7 @@ function tower(x,z,w,d,h,color) {
   }
 }
 
-function build() {
+function buildCourtGeometry() {
   ground(0,0,380,360,0x768463,-.14);
   ground(0,0,71,41,0xc2a68b,-.076);
   ground(0,0,63.4,35.8,blue,-.043);
@@ -223,7 +231,6 @@ function build() {
   tree(-22,25,7.7); tree(17,25,6.9); tree(28,25,7.3);
   for(let i=0;i<7;i++) tower(21+i*8.5,-74-i*1.1,7.4,10,29+i*2+(i%2)*4,i%2?0xcfb9a5:0xd7c4ac);
   for(let i=0;i<5;i++) tower(-69+i*10,-78-i*1.2,8.2,10,15+(i%3)*5,0xbac1b2);
-  // A folded three-dimensional ridge, behind the apartment blocks.
   const ridge=[2,12,19,26,28,38,44,38,49,53,47,59,45,38,33,29,25,17,10,4];
   const rows=ridge.map((h,i)=> {
     const x=-146+i*15;
@@ -235,329 +242,378 @@ function build() {
     tri(a[j],b[j],a[j+1],rocks[Math.floor(random()*rocks.length)],true);
     tri(a[j+1],b[j],b[j+1],rocks[Math.floor(random()*rocks.length)],true);
   }
-  ellipsoid(0,0,0,260,260,260,0xffffff,36,20,0,false);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+  posArr.length = 0; colArr.length = 0;
+  return geo;
 }
 
-function perspective(fov,aspect,near,far) {
-  const f=1/Math.tan(fov/2), k=1/(near-far);
-  return [f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*k,-1, 0,0,2*far*near*k,0];
+function createSkyDome() {
+  return new THREE.Mesh(
+    new THREE.SphereGeometry(280, 32, 20),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vDir;
+        void main() {
+          vec3 ray = normalize(vDir);
+          vec3 horizon = vec3(0.86, 0.875, 0.81);
+          vec3 zenith = vec3(0.35, 0.62, 0.79);
+          vec3 col = mix(horizon, zenith, smoothstep(-0.04, 0.58, ray.y));
+          float light = max(0.0, dot(ray, normalize(vec3(-0.48, 0.60, 0.35))));
+          col = mix(col, vec3(1.0, 0.91, 0.72), pow(light, 24.0) * 0.22 + smoothstep(0.997, 0.999, light) * 0.72);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
 }
-function lookAt(eye,target) {
-  const z=unit(sub(eye,target)), x=unit(cross([0,1,0],z)), y=cross(z,x);
-  return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1];
-}
+
 function start() {
-  const gl=canvas.getContext('webgl',{antialias:true, alpha:false});
-  if(!gl) throw new Error('WebGL unavailable');
-  const program=gl.createProgram();
-  function shader(type,src) {
-    const s=gl.createShader(type);
-    gl.shaderSource(s,src); gl.compileShader(s);
-    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(program,s); gl.deleteShader(s);
-  }
-  shader(gl.VERTEX_SHADER,`
-    attribute vec3 position, color;
-    uniform mat4 projection, view;
-    varying vec3 world, tint;
-    void main() { world = position; tint = color; gl_Position = projection * view * vec4(position, 1.0); }
-  `);
-  shader(gl.FRAGMENT_SHADER,`
-    precision mediump float;
-    varying vec3 world, tint;
-    uniform vec3 eye;
-    void main() {
-      vec3 horizon = vec3(.86,.875,.81);
-      vec3 shaded = mix(tint, horizon, smoothstep(30.0, 205.0, distance(world, eye)) * .7);
-      if (world.y < .03 && tint.b > .2 && tint.r > .22) {
-        float grain = fract(sin(dot(mod(floor(world.xz * 35.0), 97.0), vec2(9.67, 11.39))) * 29.86);
-        shaded += (grain - .5) * .025 * (1.0 - smoothstep(8.0, 24.0, distance(world, eye)));
-      }
-      if (tint.r > .999 && tint.g > .999 && tint.b > .999) {
-        vec3 ray = normalize(world - eye);
-        shaded = mix(horizon, vec3(.35,.62,.79), smoothstep(-.04,.58,ray.y));
-        float light = max(0.0, dot(ray, normalize(vec3(-.48,.60,.35))));
-        shaded = mix(shaded, vec3(1.0,.91,.72), pow(light,24.0)*.22 + smoothstep(.997,.999,light)*.72);
-      }
-      gl_FragColor = vec4(shaded, 1.0);
-    }
-  `);
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
-  build();
-  const count=vertices.length/6;
-  const courtBuffer=gl.createBuffer(), playerBuffer=gl.createBuffer(), ballBuffer=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,courtBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
-  vertices.length=0;
-  const attrs=['position','color'].map(name=>gl.getAttribLocation(program,name));
-  attrs.forEach(attr=>gl.enableVertexAttribArray(attr));
-  function bindGeometry(buffer) {
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    attrs.forEach((attr,i)=>gl.vertexAttribPointer(attr,3,gl.FLOAT,false,24,12*i));
-  }
-  const uniform=Object.fromEntries(['projection','view','eye'].map(name=>[name,gl.getUniformLocation(program,name)]));
-  gl.enable(gl.DEPTH_TEST);
-  gl.clearColor(.76,.83,.82,1);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.xr.enabled = true;
 
-  let mode='orbit', az=.30, elevation=.60, zoom=59;
-  const spawn=[-7,1.68,13.3];
-  let player=[...spawn], yaw=2.7, pitch=-.07;
-  let session=null, ref=null, layer=null, raf=0, previous=0;
-  const keys=new Set(), pointers=new Map(), buttons=new Map();
-  const practice=createPractice();
-  const playerIndices=gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,playerIndices);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,practice.indices,gl.STATIC_DRAW);
-  let activeShot=null;
-  const cancelShot=()=>{ activeShot=null; practice.cancel(); };
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xdbe0cf, 38, 225);
+
+  const camera = new THREE.PerspectiveCamera(45, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.12, 600);
+  const xrRig = new THREE.Group();
+  xrRig.add(camera);
+  scene.add(xrRig);
+
+  // Outdoor daylight for Three.js PBR models (Mixamo/DeepMotion GLB & BVH & Basketball)
+  scene.add(new THREE.HemisphereLight(0xd9ecf5, 0x6c7c66, 1.1));
+  const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.45);
+  dirLight.position.set(-22, 34, 18);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.camera.near = 5;
+  dirLight.shadow.camera.far = 90;
+  dirLight.shadow.camera.left = -28;
+  dirLight.shadow.camera.right = 12;
+  dirLight.shadow.camera.top = 24;
+  dirLight.shadow.camera.bottom = -8;
+  scene.add(dirLight);
+
+  scene.add(createSkyDome());
+
+  const courtGeo = buildCourtGeometry();
+  const courtMesh = new THREE.Mesh(
+    courtGeo,
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  );
+  scene.add(courtMesh);
+
+  // Subtle shadow-receiving plane on the practice court for GLB/BVH shadows
+  const shadowFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(32, 20),
+    new THREE.ShadowMaterial({ opacity: 0.24 })
+  );
+  shadowFloor.rotation.x = -Math.PI / 2;
+  shadowFloor.position.set(-15.5, 0.025, 8.65);
+  shadowFloor.receiveShadow = true;
+  scene.add(shadowFloor);
+
+  let mode = 'orbit', az = .30, elevation = .60, zoom = 59;
+  const spawn = [-7, 1.68, 13.3];
+  let player = [...spawn], yaw = 2.7, pitch = -.07;
+  let session = null, previous = performance.now();
+  const keys = new Set(), pointers = new Map(), buttons = new Map();
+
+  const practice = createPractice(scene);
+  practice.mocap.setStatusCallback(msg => { $('mocap-status').textContent = msg; });
+  practice.mocap.tryAutoload();
+
+  let activeShot = null;
+  const cancelShot = () => { activeShot = null; practice.cancel(); };
+
   function applyOutfit() {
-    const top=$('outfit-top').value, shorts=$('outfit-shorts').value;
-    $('outfit').value=top===shorts?top:'custom';
-    practice.setOutfit({top,shorts,topColor:$('top-color').value,shortsColor:$('shorts-color').value});
+    const top = $('outfit-top').value, shorts = $('outfit-shorts').value;
+    $('outfit').value = top === shorts ? top : 'custom';
+    practice.setOutfit({ top, shorts, topColor: $('top-color').value, shortsColor: $('shorts-color').value });
   }
-  $('outfit').addEventListener('change',()=>{
-    $('outfit-top').value=$('outfit-shorts').value=$('outfit').value;
+  $('outfit').addEventListener('change', () => {
+    $('outfit-top').value = $('outfit-shorts').value = $('outfit').value;
     applyOutfit();
   });
-  for(const piece of ['top','shorts']) {
-    $('outfit-'+piece).addEventListener('change',applyOutfit);
-    $(piece+'-color').addEventListener('input',()=>{ $('outfit-'+piece).value='yip2'; applyOutfit(); });
-  }
-  const sample=$('outfit-sample'), sampleContext=sample.getContext('2d',{willReadFrequently:true});
-  let photoRequest=0;
-  function loadOutfitPhoto(source, temporary=false) {
-    const request=++photoRequest, image=new Image();
-    sample.hidden=true;
-    $('outfit-sample-status').textContent='載入照片中…';
-    image.onload=()=>{
-      if(temporary) URL.revokeObjectURL(source);
-      if(request!==photoRequest) return;
-      const ratio=Math.min(1,1000/Math.max(image.naturalWidth,image.naturalHeight));
-      sample.width=Math.max(1,Math.round(image.naturalWidth*ratio));
-      sample.height=Math.max(1,Math.round(image.naturalHeight*ratio));
-      sampleContext.drawImage(image,0,0,sample.width,sample.height);
-      sample.hidden=false;
-      $('outfit-sample-status').textContent='請點擊衣服或短褲上的顏色。';
-    };
-    image.onerror=()=>{
-      if(temporary) URL.revokeObjectURL(source);
-      if(request===photoRequest) $('outfit-sample-status').textContent='請用上方的檔案欄選擇 yip2.jpg。';
-    };
-    image.src=source;
-  }
-  $('outfit-photo').onclick=()=>{
-    cancelShot(); keys.clear(); buttons.clear();
-    $('outfit-picker').showModal();
-    if(photoRequest===0 && location.protocol==='file:') loadOutfitPhoto('charater/yip2.jpg');
-  };
-  $('outfit-file').addEventListener('change',e=>{
-    const file=e.target.files[0];
-    if(!file) return;
-    loadOutfitPhoto(URL.createObjectURL(file),true);
-  });
-  sample.addEventListener('click',e=>{
-    const rect=sample.getBoundingClientRect();
-    const x=clamp(Math.floor((e.clientX-rect.left)*sample.width/rect.width),0,sample.width-1);
-    const y=clamp(Math.floor((e.clientY-rect.top)*sample.height/rect.height),0,sample.height-1);
-    try {
-      const pixel=sampleContext.getImageData(x,y,1,1).data;
-      const piece=$('sample-piece').value;
-      $(piece+'-color').value='#'+Array.from(pixel.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('');
-      $('outfit-'+piece).value='yip2';
-      applyOutfit();
-      $('outfit-sample-status').textContent=piece==='top'?'已套用上衣顏色。':'已套用短褲顏色。';
-    } catch {
-      sample.hidden=true;
-      $('outfit-sample-status').textContent='瀏覽器不允許直接從本機路徑取色；請用上方的檔案欄選擇 yip2.jpg。';
-    }
-  });
-  const held=k=>keys.has(k)||[...buttons.values()].includes(k);
-  function setMode(next) {
-    cancelShot(); mode=next; keys.clear(); buttons.clear(); pointers.clear();
-    for(const id of ['walk','orbit','practice']) $(id).setAttribute('aria-pressed',String(id===mode));
-    $('mode').textContent={orbit:'01 / 全場視角',walk:'02 / 第一人稱',practice:'03 / 第三人稱練習'}[mode];
-    $('hint').textContent={orbit:'拖曳旋轉 · 滾輪或雙指縮放',walk:'拖曳轉頭 · WASD、方向鍵或螢幕按鈕移動',practice:'WASD／方向鍵移動 · 按住右鍵蓄力，放開投籃'}[mode];
-    $('move').hidden=mode==='orbit';
-    $('practice-hud').hidden=mode!=='practice';
-  }
-  $('orbit').onclick=()=>setMode('orbit');
-  $('walk').onclick=()=>setMode('walk');
-  $('practice').onclick=()=>setMode('practice');
-  $('references').addEventListener('click',()=>{ keys.clear(); buttons.clear(); cancelShot(); });
-  const walkDirection=()=>[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
-  function draw(projection,view,eye,time=null) {
-    gl.uniformMatrix4fv(uniform.projection,false,projection);
-    gl.uniformMatrix4fv(uniform.view,false,view);
-    gl.uniform3fv(uniform.eye,eye);
-    bindGeometry(courtBuffer);
-    gl.drawArrays(gl.TRIANGLES,0,count);
-    if(time!==null) {
-      const skin=practice.drawPlayer(time);
-      bindGeometry(ballBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLES,0,vertices.length/6);
-      vertices.length=0;
-      bindGeometry(playerBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER,skin,gl.DYNAMIC_DRAW);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,playerIndices);
-      for(const [offset,length] of practice.parts) gl.drawElements(gl.TRIANGLES,length,gl.UNSIGNED_SHORT,offset*2);
-    }
-  }
-  function desktop(time) {
-    if(session) return;
-    raf=requestAnimationFrame(desktop);
-    const delta=Math.min((time-previous)/1000,.05); previous=time;
-    let eye,target;
-    if(mode==='orbit') {
-      const distance=zoom*Math.max(1,1.30/(canvas.clientWidth/Math.max(1,canvas.clientHeight)));
-      eye=[distance*Math.sin(az)*Math.cos(elevation),distance*Math.sin(elevation),distance*Math.cos(az)*Math.cos(elevation)];
-      target=[0,0,0];
-    } else {
-      const f=Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown'));
-      const r=Number(held('KeyD')||held('ArrowRight'))-Number(held('KeyA')||held('ArrowLeft'));
-      if(mode==='practice') {
-        practice.update(time,delta,f,r);
-        ({eye,target}=practice.camera());
-      } else {
-        const step=delta*5/Math.max(1,Math.hypot(r,f));
-        player[0]=clamp(player[0]+step*(f*Math.sin(yaw)-r*Math.cos(yaw)),-36,36);
-        player[2]=clamp(player[2]+step*(f*Math.cos(yaw)+r*Math.sin(yaw)),-20,21);
-        eye=player; target=add(eye,walkDirection());
-      }
-    }
-    const pixel=Math.min(window.devicePixelRatio||1,1.6);
-    const w=Math.max(1,Math.floor(canvas.clientWidth*pixel)), h=Math.max(1,Math.floor(canvas.clientHeight*pixel));
-    if(canvas.width!==w||canvas.height!==h) { canvas.width=w; canvas.height=h; }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,w,h);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    const projection=perspective(mode==='orbit'?.79:mode==='practice'?.91:1.12,w/h,mode==='orbit'?.5:.12,600);
-    const view=lookAt(eye,target);
-    draw(projection,view,eye,mode==='practice'?time:null);
-    if(mode==='practice') {
-      const p=add(PRACTICE_RIM,[0,.29,0]), aim=$('aim');
-      const depth=-(dot([view[2],view[6],view[10]],p)+view[14]);
-      const x=projection[0]*(dot([view[0],view[4],view[8]],p)+view[12])/depth;
-      const y=projection[5]*(dot([view[1],view[5],view[9]],p)+view[13])/depth;
-      aim.hidden=depth<=0||Math.abs(x)>.93||Math.abs(y)>.93;
-      if(!aim.hidden) {
-        aim.style.left=`${50*(x+1)}%`;
-        aim.style.top=`${50*(1-y)}%`;
-      }
-    }
-  }
-  function pinch() { const [a,b]=pointers.values(); return Math.hypot(a[0]-b[0],a[1]-b[1]); }
-  canvas.addEventListener('pointerdown',e=>{
-    if(mode==='practice') return;
-    if(e.pointerType==='mouse'&&e.button!==0) return;
-    pointers.set(e.pointerId,[e.clientX,e.clientY]); canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove',e=>{
-    const old=pointers.get(e.pointerId);
-    if(!old) return;
-    const before=pointers.size===2?pinch():0;
-    pointers.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pointers.size===2&&mode==='orbit') {
-      if(before>0) zoom=clamp(zoom*before/Math.max(1,pinch()),14,100);
-    } else if(pointers.size===1) {
-      const dx=e.clientX-old[0], dy=e.clientY-old[1];
-      if(mode==='orbit') { az-=dx*.007; elevation=clamp(elevation+dy*.006,.10,1.46); }
-      else { yaw-=dx*.004; pitch=clamp(pitch-dy*.004,-1.38,1.38); }
-    }
-  });
-  for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,e=>pointers.delete(e.pointerId));
-  canvas.addEventListener('contextmenu',e=>{ if(mode==='practice') e.preventDefault(); });
-  canvas.addEventListener('mousedown',e=>{
-    if(e.button!==2||mode!=='practice'||session||activeShot!==null) return;
-    e.preventDefault();
-    if(practice.begin(performance.now())) activeShot='mouse';
-  });
-  window.addEventListener('mouseup',e=>{
-    if(e.button===2&&activeShot==='mouse') { activeShot=null; practice.release(performance.now()); }
-  });
-  $('shoot').addEventListener('pointerdown',e=>{
-    if(e.button!==0||session||activeShot!==null||!practice.begin(performance.now())) return;
-    activeShot=e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
-  });
-  $('shoot').addEventListener('pointerup',e=>{
-    if(activeShot===e.pointerId) { activeShot=null; practice.release(performance.now()); }
-  });
-  for(const type of ['pointercancel','lostpointercapture']) $('shoot').addEventListener(type,e=>{
-    if(activeShot===e.pointerId) cancelShot();
-  });
-  canvas.addEventListener('wheel',e=>{
-    if(mode==='orbit') { e.preventDefault(); zoom=clamp(zoom*Math.exp(clamp(e.deltaY*(e.deltaMode===1?.025:.0012),-.35,.35)),14,100); }
-  },{passive:false});
-  window.addEventListener('keydown',e=>{
-    if(mode!=='orbit'&&!$('photos').open&&!$('outfit-picker').open&&!e.target.closest?.('select,input,button,summary')&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
-  });
-  window.addEventListener('keyup',e=>keys.delete(e.code));
-  window.addEventListener('blur',()=>{keys.clear(); buttons.clear(); pointers.clear(); cancelShot();});
-  for(const button of document.querySelectorAll('[data-key]')) {
-    button.addEventListener('pointerdown',e=>{ buttons.set(e.pointerId,button.dataset.key); button.setPointerCapture(e.pointerId); });
-    for(const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type,e=>buttons.delete(e.pointerId));
+  for (const piece of ['top', 'shorts']) {
+    $('outfit-' + piece).addEventListener('change', applyOutfit);
+    $(piece + '-color').addEventListener('input', () => { $('outfit-' + piece).value = 'yip2'; applyOutfit(); });
   }
 
-  function xrFrame(time,frame) {
-    const active=frame.session;
-    active.requestAnimationFrame(xrFrame);
-    const pose=frame.getViewerPose(ref);
-    if(!pose) return;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    for(const view of pose.views) {
-      const rect=layer.getViewport(view), p=view.transform.position;
-      gl.viewport(rect.x,rect.y,rect.width,rect.height);
-      draw(view.projectionMatrix,view.transform.inverse.matrix,[p.x,p.y,p.z]);
+  // Mocap / GLB / BVH controls
+  async function handleMocapUpload(file, slot) {
+    if (!file) return;
+    $('mocap-status').textContent = `載入中：${file.name}…`;
+    try {
+      await practice.mocap.loadFile(file, slot);
+      if (mode !== 'practice') setMode('practice');
+    } catch (err) {
+      console.error(err);
+      $('mocap-status').textContent = `載入失敗：${err.message || err}`;
     }
   }
-  $('vr').onclick=async()=>{
-    if(!navigator.xr || !window.isSecureContext || location.protocol==='file:') {
+  $('mocap-model').addEventListener('change', e => handleMocapUpload(e.target.files[0], null));
+  $('mocap-shot').addEventListener('change', e => handleMocapUpload(e.target.files[0], 'shot'));
+  $('mocap-dribble').addEventListener('change', e => handleMocapUpload(e.target.files[0], 'dribble'));
+  $('mocap-release').addEventListener('input', e => {
+    const pct = Number(e.target.value);
+    $('mocap-release-val').textContent = `${pct}%`;
+    practice.mocap.setReleaseRatio(pct / 100);
+  });
+  $('mocap-speed').addEventListener('change', e => practice.mocap.setSpeed(Number(e.target.value)));
+  $('mocap-reset').addEventListener('click', () => {
+    practice.mocap.reset();
+    $('mocap-model').value = $('mocap-shot').value = $('mocap-dribble').value = '';
+  });
+
+  // Drag & drop any .glb / .gltf / .bvh straight onto the court!
+  window.addEventListener('dragover', e => {
+    e.preventDefault();
+    document.body.classList.add('drag-over');
+  });
+  window.addEventListener('dragleave', e => {
+    if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+  });
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    document.body.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    const slot = /drib|run|walk/.test(lower) ? 'dribble' : /shoot|shot|jump|curry|\.bvh$/.test(lower) ? 'shot' : null;
+    handleMocapUpload(file, slot);
+  });
+
+  const sample = $('outfit-sample'), sampleContext = sample.getContext('2d', { willReadFrequently: true });
+  let photoRequest = 0;
+  function loadOutfitPhoto(source, temporary = false) {
+    const request = ++photoRequest, image = new Image();
+    sample.hidden = true;
+    $('outfit-sample-status').textContent = '載入照片中…';
+    image.onload = () => {
+      if (temporary) URL.revokeObjectURL(source);
+      if (request !== photoRequest) return;
+      const ratio = Math.min(1, 1000 / Math.max(image.naturalWidth, image.naturalHeight));
+      sample.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+      sample.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      sampleContext.drawImage(image, 0, 0, sample.width, sample.height);
+      sample.hidden = false;
+      $('outfit-sample-status').textContent = '請點擊衣服或短褲上的顏色。';
+    };
+    image.onerror = () => {
+      if (temporary) URL.revokeObjectURL(source);
+      if (request === photoRequest) $('outfit-sample-status').textContent = '請用上方的檔案欄選擇 yip2.jpg。';
+    };
+    image.src = source;
+  }
+  $('outfit-photo').onclick = () => {
+    cancelShot(); keys.clear(); buttons.clear();
+    $('outfit-picker').showModal();
+    if (photoRequest === 0 && location.protocol === 'file:') loadOutfitPhoto('charater/yip2.jpg');
+  };
+  $('outfit-file').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    loadOutfitPhoto(URL.createObjectURL(file), true);
+  });
+  sample.addEventListener('click', e => {
+    const rect = sample.getBoundingClientRect();
+    const x = clamp(Math.floor((e.clientX - rect.left) * sample.width / rect.width), 0, sample.width - 1);
+    const y = clamp(Math.floor((e.clientY - rect.top) * sample.height / rect.height), 0, sample.height - 1);
+    try {
+      const pixel = sampleContext.getImageData(x, y, 1, 1).data;
+      const piece = $('sample-piece').value;
+      $(piece + '-color').value = '#' + Array.from(pixel.slice(0, 3), n => n.toString(16).padStart(2, '0')).join('');
+      $('outfit-' + piece).value = 'yip2';
+      applyOutfit();
+      $('outfit-sample-status').textContent = piece === 'top' ? '已套用上衣顏色。' : '已套用短褲顏色。';
+    } catch {
+      sample.hidden = true;
+      $('outfit-sample-status').textContent = '瀏覽器不允許直接從本機路徑取色；請用上方的檔案欄選擇 yip2.jpg。';
+    }
+  });
+
+  const held = k => keys.has(k) || [...buttons.values()].includes(k);
+  function setMode(next) {
+    cancelShot(); mode = next; keys.clear(); buttons.clear(); pointers.clear();
+    for (const id of ['walk', 'orbit', 'practice']) $(id).setAttribute('aria-pressed', String(id === mode));
+    $('mode').textContent = { orbit: '01 / 全場視角', walk: '02 / 第一人稱', practice: '03 / 第三人稱練習' }[mode];
+    $('hint').textContent = { orbit: '拖曳旋轉 · 滾輪或雙指縮放', walk: '拖曳轉頭 · WASD、方向鍵或螢幕按鈕移動', practice: 'WASD／方向鍵移動 · 按住右鍵蓄力，放開投籃 · 可拖放 .glb / .bvh 動捕檔' }[mode];
+    $('move').hidden = mode === 'orbit';
+    $('practice-hud').hidden = mode !== 'practice';
+    practice.setVisible(mode === 'practice');
+  }
+  $('orbit').onclick = () => setMode('orbit');
+  $('walk').onclick = () => setMode('walk');
+  $('practice').onclick = () => setMode('practice');
+  $('references').addEventListener('click', () => { keys.clear(); buttons.clear(); cancelShot(); });
+  const walkDirection = () => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+
+  const rimProj = new THREE.Vector3();
+
+  function renderFrame(time) {
+    const delta = Math.min((time - previous) / 1000, .05);
+    previous = time;
+
+    if (!renderer.xr.isPresenting) {
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) {
+        renderer.setSize(w, h, false);
+      }
+      camera.aspect = w / h;
+      camera.fov = mode === 'orbit' ? 45 : mode === 'practice' ? 52 : 64;
+      camera.near = mode === 'orbit' ? 0.5 : 0.12;
+      camera.updateProjectionMatrix();
+
+      let eye, target;
+      if (mode === 'orbit') {
+        const distance = zoom * Math.max(1, 1.30 / (w / Math.max(1, h)));
+        eye = [distance * Math.sin(az) * Math.cos(elevation), distance * Math.sin(elevation), distance * Math.cos(az) * Math.cos(elevation)];
+        target = [0, 0, 0];
+      } else {
+        const f = Number(held('KeyW') || held('ArrowUp')) - Number(held('KeyS') || held('ArrowDown'));
+        const r = Number(held('KeyD') || held('ArrowRight')) - Number(held('KeyA') || held('ArrowLeft'));
+        if (mode === 'practice') {
+          practice.update(time, delta, f, r);
+          ({ eye, target } = practice.camera(delta));
+        } else {
+          const step = delta * 5 / Math.max(1, Math.hypot(r, f));
+          player[0] = clamp(player[0] + step * (f * Math.sin(yaw) - r * Math.cos(yaw)), -36, 36);
+          player[2] = clamp(player[2] + step * (f * Math.cos(yaw) + r * Math.sin(yaw)), -20, 21);
+          eye = player; target = add(eye, walkDirection());
+        }
+      }
+      xrRig.position.set(0, 0, 0);
+      camera.position.set(eye[0], eye[1], eye[2]);
+      camera.lookAt(target[0], target[1], target[2]);
+      camera.updateMatrixWorld();
+
+      if (mode === 'practice') {
+        rimProj.set(PRACTICE_RIM[0], PRACTICE_RIM[1] + .29, PRACTICE_RIM[2]).project(camera);
+        const aim = $('aim');
+        aim.hidden = rimProj.z > 1 || Math.abs(rimProj.x) > .93 || Math.abs(rimProj.y) > .93;
+        if (!aim.hidden) {
+          aim.style.left = `${50 * (rimProj.x + 1)}%`;
+          aim.style.top = `${50 * (1 - rimProj.y)}%`;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  renderer.setAnimationLoop(renderFrame);
+
+  function pinch() { const [a, b] = pointers.values(); return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  canvas.addEventListener('pointerdown', e => {
+    if (mode === 'practice') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    const old = pointers.get(e.pointerId);
+    if (!old) return;
+    const before = pointers.size === 2 ? pinch() : 0;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2 && mode === 'orbit') {
+      if (before > 0) zoom = clamp(zoom * before / Math.max(1, pinch()), 14, 100);
+    } else if (pointers.size === 1) {
+      const dx = e.clientX - old[0], dy = e.clientY - old[1];
+      if (mode === 'orbit') { az -= dx * .007; elevation = clamp(elevation + dy * .006, .10, 1.46); }
+      else { yaw -= dx * .004; pitch = clamp(pitch - dy * .004, -1.38, 1.38); }
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => pointers.delete(e.pointerId));
+  canvas.addEventListener('contextmenu', e => { if (mode === 'practice') e.preventDefault(); });
+  canvas.addEventListener('mousedown', e => {
+    if (e.button !== 2 || mode !== 'practice' || session || activeShot !== null) return;
+    e.preventDefault();
+    if (practice.begin(performance.now())) activeShot = 'mouse';
+  });
+  window.addEventListener('mouseup', e => {
+    if (e.button === 2 && activeShot === 'mouse') { activeShot = null; practice.release(performance.now()); }
+  });
+  $('shoot').addEventListener('pointerdown', e => {
+    if (e.button !== 0 || session || activeShot !== null || !practice.begin(performance.now())) return;
+    activeShot = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  });
+  $('shoot').addEventListener('pointerup', e => {
+    if (activeShot === e.pointerId) { activeShot = null; practice.release(performance.now()); }
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) $('shoot').addEventListener(type, e => {
+    if (activeShot === e.pointerId) cancelShot();
+  });
+  canvas.addEventListener('wheel', e => {
+    if (mode === 'orbit') { e.preventDefault(); zoom = clamp(zoom * Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? .025 : .0012), -.35, .35)), 14, 100); }
+  }, { passive: false });
+  window.addEventListener('keydown', e => {
+    if (mode !== 'orbit' && !$('photos').open && !$('outfit-picker').open && !e.target.closest?.('select,input,button,summary') && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
+  });
+  window.addEventListener('keyup', e => keys.delete(e.code));
+  window.addEventListener('blur', () => { keys.clear(); buttons.clear(); pointers.clear(); cancelShot(); });
+  for (const button of document.querySelectorAll('[data-key]')) {
+    button.addEventListener('pointerdown', e => { buttons.set(e.pointerId, button.dataset.key); button.setPointerCapture(e.pointerId); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, e => buttons.delete(e.pointerId));
+  }
+
+  $('vr').onclick = async () => {
+    if (!navigator.xr || !window.isSecureContext || location.protocol === 'file:') {
       notice('VR 需要支援 WebXR 的頭盔瀏覽器，並從 HTTPS 或本機 localhost 開啟。'); return;
     }
     let active;
-    $('vr').disabled=true;
+    $('vr').disabled = true;
     try {
-      active=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
-      const reset=()=>{
-        if(session===active) { session=null; layer=null; ref=null; previous=performance.now(); raf=requestAnimationFrame(desktop); }
-        $('vr').disabled=false;
-      };
-      active.addEventListener('end',reset,{once:true});
-      await gl.makeXRCompatible();
-      let base, floor=true;
-      try { base=await active.requestReferenceSpace('local-floor'); }
-      catch { floor=false; base=await active.requestReferenceSpace('local'); }
-      const start=mode==='walk'?player:spawn;
-      ref=base.getOffsetReferenceSpace(new XRRigidTransform({x:-start[0],y:floor?0:-start[1],z:-start[2]}));
-      layer=new XRWebGLLayer(active,gl,{alpha:false});
-      active.updateRenderState({baseLayer:layer,depthNear:.07,depthFar:600});
-      cancelShot(); session=active; cancelAnimationFrame(raf);
-      notice(''); active.requestAnimationFrame(xrFrame);
-    } catch(error) {
-      if(active) await active.end().catch(()=>{});
-      $('vr').disabled=false;
+      active = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+      session = active;
+      const startPos = mode === 'walk' ? player : spawn;
+      xrRig.position.set(startPos[0], 0, startPos[2]);
+      active.addEventListener('end', () => {
+        if (session === active) session = null;
+        xrRig.position.set(0, 0, 0);
+        $('vr').disabled = false;
+      }, { once: true });
+      cancelShot();
+      await renderer.xr.setSession(active);
+      notice('');
+    } catch (error) {
+      if (active) await active.end().catch(() => {});
+      $('vr').disabled = false;
       notice('無法開啟 VR。請確認頭盔已連線，並使用支援 WebXR 的瀏覽器。');
       console.warn(error);
     }
   };
-  previous=performance.now(); raf=requestAnimationFrame(desktop);
 }
 
-function notice(text) { $('notice').textContent=text; $('notice').hidden=!text; }
-if(location.protocol==='file:') {
-  for(const link of document.querySelectorAll('[data-photo]')) {
-    link.href=`background/${link.dataset.photo}`;
-    link.querySelector('img').src=link.href;
+function notice(text) { $('notice').textContent = text; $('notice').hidden = !text; }
+if (location.protocol === 'file:') {
+  for (const link of document.querySelectorAll('[data-photo]')) {
+    link.href = `background/${link.dataset.photo}`;
+    link.querySelector('img').src = link.href;
   }
-  $('references').hidden=false;
-  $('references').onclick=()=>$('photos').showModal();
+  $('references').hidden = false;
+  $('references').onclick = () => $('photos').showModal();
 }
 try { start(); }
-catch(error) {
+catch (error) {
   console.error(error);
   notice('無法啟動 3D。請在支援 WebGL 並啟用硬體加速的瀏覽器開啟。');
-  for(const id of ['orbit','walk','practice','vr']) $(id).disabled=true;
+  for (const id of ['orbit', 'walk', 'practice', 'vr']) $(id).disabled = true;
 }
