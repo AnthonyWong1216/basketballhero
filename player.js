@@ -23,6 +23,7 @@ function createSkinnedPlayer() {
   }
   const child=[1,2,3,4,-1,6,7,8,-1,10,11,-1,13,14,15,-1,17,18,-1];
   const identity=[[1,0,0],[0,1,0],[0,0,1]];
+  const apply=(axis,v)=>[0,1,2].map(k=>axis[0][k]*v[0]+axis[1][k]*v[1]+axis[2][k]*v[2]);
   function rotation(u,v) {
     u=unit(u); v=unit(v);
     let k=cross(u,v), c=dot(u,v);
@@ -39,7 +40,7 @@ function createSkinnedPlayer() {
       return [0,1,2].map(k=>(a[j+k]+(b[j+k]-a[j+k])*f)*(mirror&&k===0?-1:1));
     });
   }
-  function update(dt,forward,right,charge,follow) {
+  function update(dt,forward,right) {
     const kind=Math.abs(right)>Math.abs(forward)*.85?'side':forward>.05?'forward':forward<-.05?'backward':'idle';
     const [start,end]=ranges[kind], step=dt*(kind==='idle'?25:30), period=end-start-6;
     clock+=step;
@@ -49,35 +50,71 @@ function createSkinnedPlayer() {
       const first=take(kind,start+t-period+6,kind==='side'&&right<0), f=(t-period+6)/6;
       target=target.map((p,i)=>add(scale(p,1-f),scale(first[i],f)));
     }
-    if(charge!==null || follow!==null) {
-      const amount=charge!==null?clamp(charge/.15,0,1):clamp((.52-follow)/.13,0,1);
-      const frame=charge!==null?83+11*clamp(charge/.82,0,1):94+28*clamp(follow/.52,0,1);
-      const shot=take('shoot',frame);
-      target=target.map((p,i)=>add(scale(p,1-amount),scale(shot[i],amount)));
-    }
     const mix=pose?1-Math.exp(-dt*24):1;
     pose=target.map((p,i)=>mix===1?p:add(scale(pose[i],1-mix),scale(p,mix)));
-    return solve(pose,charge,follow);
+    return solve(pose);
   }
-  function solve(target,charge,follow) {
+  function solve(target) {
     const pivots=[], axes=[];
-    const apply=(axis,v)=>[0,1,2].map(k=>axis[0][k]*v[0]+axis[1][k]*v[1]+axis[2][k]*v[2]);
     for(let i=0;i<rest.length;i++) {
-      const [p,parent]=rest[i], next=child[i];
+      const [,parent]=rest[i];
       const dir=parent<0?[0,0,0]:unit(sub(target[i],target[parent]));
       pivots.push(parent<0?[0,0,0]:add(pivots[parent],scale(dir,lengths[i])));
-      if(next!==-1) axes.push(rotation(sub(rest[next][0],p),sub(target[next],target[i])));
-      else if(i===11||i===18) axes.push(identity);
-      else if(i===8||i===15) {
-        const side=i===8?1:-1, v=sub(target[i],target[parent]);
-        axes.push(rotation([side*.04,-.015,.075],add(v,[side*.035,-.105,.02])));
-      } else axes.push(axes[parent]);
     }
     const ground=.074-Math.min(pivots[11][1],pivots[18][1]);
-    const jump=follow===null?0:.22*Math.sin(Math.PI*clamp(follow/.43,0,1));
-    for(const p of pivots) p[1]+=ground+jump;
+    for(const p of pivots) p[1]+=ground;
+    return orient(pivots);
+  }
+  function orient(pivots, fingers=null, planted=false) {
+    const axes=[];
+    for(let i=0;i<rest.length;i++) {
+      const [p,parent]=rest[i], next=child[i];
+      if(next!==-1) axes.push(rotation(sub(rest[next][0],p),sub(pivots[next],pivots[i])));
+      else if(i===11||i===18||(planted&&i===4)) axes.push(identity);
+      else if(i===8||i===15) {
+        const side=i===8?1:-1, v=sub(pivots[i],pivots[parent]);
+        axes.push(rotation([side*.04,-.015,.075],fingers?fingers[side>0?0:1]:add(v,[side*.035,-.105,.02])));
+      } else axes.push(axes[parent]);
+    }
     const hands=[8,15].map(j=>add(pivots[j],apply(axes[j],[j===8?.028:-.028,-.024,.076])));
-    return {pivots,axes,hands,apply};
+    return {pivots,axes,hands};
+  }
+  function limb(pivots,root,joint,end,target,pole) {
+    const start=pivots[root], offset=sub(target,start), d=unit(offset), a=lengths[joint], b=lengths[end];
+    const reach=clamp(Math.hypot(...offset),Math.abs(a-b)+.001,a+b-.002);
+    const along=(a*a+reach*reach-b*b)/(2*reach);
+    const bend=unit(sub(pole,scale(d,dot(pole,d))));
+    pivots[joint]=add(add(start,scale(d,along)),scale(bend,Math.sqrt(Math.max(0,a*a-along*along))));
+    pivots[end]=add(start,scale(d,reach));
+  }
+  function shooter({dip,lean,jump,ball,guide,fold},base=null,mix=1) {
+    const hips=[0,.945-dip+jump,-.08-dip*.28], pivots=[hips];
+    for(const i of [1,2,3,4,5,6,9,12,13,16]) {
+      const [p,parent]=rest[i], v=sub(p,rest[parent][0]);
+      if(i<5) v[2]+=lean*lengths[i];
+      pivots[i]=add(pivots[parent],scale(unit(v),lengths[i]));
+    }
+    limb(pivots,9,10,11,[.157,.075+jump,-.075],[.08,0,1]);
+    limb(pivots,16,17,18,[-.148,.075+jump,.067],[-.04,0,1]);
+    const support=add(ball,[.18+.12*guide,-.083-.30*guide,-.045+.17*guide]);
+    const shooting=add(ball,[-.025,-.112,-.095]);
+    limb(pivots,6,7,8,support,[.5,-1,.5]);
+    limb(pivots,13,14,15,shooting,[-.08,-1,.85]);
+    const shootingFingers=unit([.12,.82-1.62*fold,.33+.59*fold]);
+    const fingers=[[-.48,.68-.72*guide,.37],shootingFingers];
+    const heldBall=add(ball,sub(pivots[15],shooting));
+    if(base&&mix<1) {
+      const p=pivots.map((point,i)=>add(scale(base.pivots[i],1-mix),scale(point,mix)));
+      const solved=orient(p,fingers,true);
+      solved.ball=heldBall;
+      solved.grip=mix;
+      return solved;
+    }
+    const solved=orient(pivots,fingers,true);
+    // If a pose is near full extension, move the ball with the solved wrist.
+    solved.ball=heldBall;
+    solved.grip=1;
+    return solved;
   }
   function draw(solved,position,facing) {
     const {pivots,axes}=solved, [fx,,fz]=facing;
@@ -107,5 +144,5 @@ function createSkinnedPlayer() {
     }
     return points;
   }
-  return {update,draw,indices:new Uint16Array(triangles)};
+  return {update,shooter,draw,indices:new Uint16Array(triangles)};
 }

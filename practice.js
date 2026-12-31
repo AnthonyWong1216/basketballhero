@@ -1,13 +1,31 @@
 'use strict';
 
 const SHOT_MS=1100;
+const RELEASE_SECONDS=.14, RECOVERY_SECONDS=.78;
 const PRACTICE_RIM=[-3.07,3.05,8.65];
 const shotTiming=value=>value<70?'early':value>80?'late':'good';
+const smooth=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
+const SET_POSE=[.16,.23,0,-.12,1.64,.36,0,0];
+const RELEASE_POSE=[.025,.03,.16,-.16,2.15,.36,.38,0];
+const chargePoses=[[0,[.05,.13,0,-.10,1.16,.39,0,0]],[.19,[.14,.24,0,-.10,1.28,.38,0,0]],[.46,SET_POSE]];
+const finishPoses=[[0,SET_POSE],[RELEASE_SECONDS,RELEASE_POSE],
+  [.23,[.015,.02,.19,-.17,2.16,.39,.92,1]],
+  [.37,[.055,.08,.09,-.16,2.06,.40,1,1]],
+  [.48,[.14,.19,0,-.15,1.93,.44,1,.82]],
+  [.59,[.07,.14,0,-.16,1.78,.49,1,.58]],
+  [RECOVERY_SECONDS,[.08,.16,0,-.24,1.10,.42,1,.35]]];
+function shotPose(keys,time) {
+  const i=keys.findIndex(([at])=>at>time);
+  const a=keys[Math.max(0,(i<0?keys.length:i)-1)], b=keys[i]||a;
+  const t=a===b?0:smooth((time-a[0])/(b[0]-a[0]));
+  const [dip,lean,jump,x,y,z,guide,fold]=a[1].map((v,k)=>v+(b[1][k]-v)*t);
+  return {dip,lean,jump,ball:[x,y,z],guide,fold};
+}
 
 function createPractice() {
   const position=[-9.65,0,8.65];
   const athlete=createSkinnedPlayer();
-  let phase=0, chargeStart=null, flight=null, follow=0, pose=null, side=1;
+  let phase=0, chargeStart=null, pending=null, flight=null, pose=null, side=1;
   let made=0, attempts=0;
   const facing=()=>unit([PRACTICE_RIM[0]-position[0],0,PRACTICE_RIM[2]-position[2]]);
   const toWorld=p=>{
@@ -23,7 +41,7 @@ function createPractice() {
   }
   const percentage=time=>clamp((time-chargeStart)*100/SHOT_MS,0,100);
   function begin(time) {
-    if(flight || chargeStart!==null) return false;
+    if(pending || flight || chargeStart!==null) return false;
     chargeStart=time;
     meter(0,'蓄力中','idle');
     return true;
@@ -36,8 +54,16 @@ function createPractice() {
   function release(time) {
     if(chargeStart===null) return;
     const value=percentage(time), result=shotTiming(value), good=result==='good';
+    const elapsed=(time-chargeStart)/1000;
     chargeStart=null;
-    const from=toWorld(gatheredBall());
+    // A very early tap still gathers the ball before extending the shooting arm.
+    pending={time,good,value,result,lead:Math.max(0,.31-elapsed),elapsed};
+    attempts++;
+    score();
+    meter(value,good?'完美出手！':result==='early'?'太早放手':'太晚放手',result);
+  }
+  function launch(time,{good,value,result}) {
+    const from=toWorld(athlete.shooter(shotPose(finishPoses,RELEASE_SECONDS)).ball);
     const to=[...PRACTICE_RIM];
     if(!good) {
       to[0]+=result==='early'?-.75:.33;
@@ -45,15 +71,12 @@ function createPractice() {
     }
     const duration=.78+Math.hypot(to[0]-from[0],to[2]-from[2])*.043;
     flight={from,to,good,time,duration,scored:false};
-    follow=.52;
-    attempts++;
-    score();
-    meter(value,good?'完美出手！':result==='early'?'太早放手':'太晚放手',result);
   }
   function score() { $('score').textContent=`命中 ${made} / 出手 ${attempts}`; }
   function update(time,dt,forward,right) {
     const moving=Math.hypot(forward,right);
-    const speed=chargeStart!==null?1.6:3.6;
+    const shooting=chargeStart!==null||pending!==null;
+    const speed=shooting?0:3.6;
     const step=dt*speed/Math.max(1,moving);
     const x=clamp(position[0]+forward*step,-26,-5.05);
     const z=clamp(position[2]+right*step,2.0,15.3);
@@ -62,8 +85,27 @@ function createPractice() {
     const nextPhase=(phase+dt*(distance>0?2.48:2.18))%1;
     if(nextPhase<phase) side=right<-.05?0:1;
     phase=nextPhase;
-    follow=Math.max(0,follow-dt);
-    pose=athlete.update(dt,distance?forward:0,distance?right:0,chargeStart===null?null:Math.max(0,(time-chargeStart)/1000),follow>0?.52-follow:null);
+    const base=athlete.update(dt,distance?forward:0,distance?right:0);
+    pose=base;
+    if(chargeStart!==null) {
+      const held=Math.max(0,(time-chargeStart)/1000);
+      pose=athlete.shooter(shotPose(chargePoses,held),base,smooth(held/.22));
+    } else if(pending) {
+      const age=Math.max(0,(time-pending.time)/1000), t=age-pending.lead;
+      if(t<0) {
+        const gather=pending.elapsed+(.46-pending.elapsed)*smooth(age/pending.lead);
+        pose=athlete.shooter(shotPose(chargePoses,gather),base,smooth(gather/.22));
+      } else {
+        const progress=smooth(t/RELEASE_SECONDS);
+        const first=shotPose(chargePoses,pending.lead>0?.46:pending.elapsed);
+        const frame=shotPose(finishPoses,t);
+        if(t<RELEASE_SECONDS) for(const key of ['dip','lean']) frame[key]+= (first[key]-shotPose(finishPoses,0)[key])*(1-progress);
+        if(t<RELEASE_SECONDS) frame.ball=add(frame.ball,scale(sub(first.ball,SET_POSE.slice(3,6)),1-progress));
+        pose=athlete.shooter(frame,base,1-smooth((t-.56)/.22));
+        if(!flight&&t>=RELEASE_SECONDS) launch(pending.time+(pending.lead+RELEASE_SECONDS)*1000,pending);
+        if(t>=RECOVERY_SECONDS) pending=null;
+      }
+    }
     if(chargeStart!==null) meter(percentage(time),'蓄力中');
     if(flight) {
       const elapsed=(time-flight.time)/1000;
@@ -81,7 +123,6 @@ function createPractice() {
     const target=add(position,[x*2.65-z*.33,1.72,z*2.65+x*.33]);
     return {eye,target};
   }
-  const gatheredBall=()=>pose?add(scale(add(...pose.hands),.5),[0,.105,.093]):[0,1.56,.35];
   function drawPlayer(time) {
     shadow(position[0],position[2],.37,.29,0x4d5855,.018);
     let ball;
@@ -99,8 +140,8 @@ function createPractice() {
       const hand=pose.hands[side], p=phase<.46?1-phase/.46:(phase-.46)/.54;
       const bounce=.126+(Math.max(.3,hand[1]-.12)-.126)*p*p;
       const dribble=[hand[0],bounce,hand[2]+.13*(1-p)];
-      const t=chargeStart===null?0:clamp((time-chargeStart)/155,0,1);
-      ball=toWorld(add(scale(dribble,1-t),scale(gatheredBall(),t)));
+      const grip=pose.grip||0;
+      ball=toWorld(grip?add(scale(dribble,1-grip),scale(pose.ball,grip)):dribble);
     }
     drawBasketball(ball,time);
     return athlete.draw(pose,position,facing());
