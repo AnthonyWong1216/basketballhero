@@ -6,3 +6,5 @@
 * CMU Graphics Lab Motion Capture Database, BVH conversion by Bruce Hahne: clips `06_02`, `06_06`, `06_08`, `06_13` and `124_05`. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. See the [BVH distribution's usage notice](https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt). Motion samples were downsampled and retargeted. The dribble uses the capture data; the current jump shot uses authored poses rather than the bundled `124_05` clip.
 
 `tools/build_assets.py` regenerates the bundle from the source files. No reference photographs are included in the public repo.
+
+The current authored shot uses [Jr. NBA's shooting tutorial](https://jr.nba.com/shooting/) as a form reference. No LeBron James model, animation, or video is distributed in this project.

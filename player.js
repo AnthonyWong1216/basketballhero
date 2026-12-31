@@ -55,7 +55,7 @@ function createSkinnedPlayer() {
     return solve(pose);
   }
   function solve(target) {
-    const pivots=[], axes=[];
+    const pivots=[];
     for(let i=0;i<rest.length;i++) {
       const [,parent]=rest[i];
       const dir=parent<0?[0,0,0]:unit(sub(target[i],target[parent]));
@@ -63,6 +63,30 @@ function createSkinnedPlayer() {
     }
     const ground=.074-Math.min(pivots[11][1],pivots[18][1]);
     for(const p of pivots) p[1]+=ground;
+    // Preserve the captured wrists, but don't inherit the actor's low crouch
+    // and clavicle positions directly on the differently proportioned mesh.
+    const source=pivots.map(p=>p.slice());
+    const lift=clamp(.90-pivots[0][1],0,.10);
+    const blend=(a,b,t)=>add(scale(a,1-t),scale(b,t));
+    pivots[0][1]+=lift;
+    for(const i of [1,2,3,4]) {
+      const [p,parent]=rest[i], neutral=sub(p,rest[parent][0]);
+      const captured=sub(source[i],source[parent]);
+      const v=blend(captured,neutral,i<3?.62:.77);
+      pivots[i]=add(pivots[parent],scale(unit(v),lengths[i]));
+    }
+    for(const [clavicle,shoulder,elbow,wrist,sign] of [[5,6,7,8,1],[12,13,14,15,-1]]) {
+      pivots[clavicle]=add(pivots[2],[sign*.025,.124,.049]);
+      const delta=[sign*.995,-.057,.08];
+      pivots[shoulder]=add(pivots[clavicle],scale(unit(delta),lengths[shoulder]));
+      const target=add(source[wrist],[sign*.026,lift*.65,.035]);
+      if(sign*target[0]<.17) target[0]=sign*.17;
+      limb(pivots,shoulder,elbow,wrist,target,[sign*.47,-1,-.23]);
+    }
+    for(const [hip,knee,foot,sign] of [[9,10,11,1],[16,17,18,-1]]) {
+      pivots[hip]=add(source[hip],[0,lift,0]);
+      limb(pivots,hip,knee,foot,source[foot],[sign*.12,0,1]);
+    }
     return orient(pivots);
   }
   function orient(pivots, fingers=null, planted=false) {
@@ -88,18 +112,22 @@ function createSkinnedPlayer() {
     pivots[end]=add(start,scale(d,reach));
   }
   function shooter({dip,lean,jump,ball,guide,fold},base=null,mix=1) {
-    const hips=[0,.945-dip+jump,-.08-dip*.28], pivots=[hips];
+    const hips=[0,.947-dip+jump,-.052-dip*.27], pivots=[hips];
+    const turn=.13-.07*guide, twist=v=>[v[0]*Math.cos(turn)+v[2]*Math.sin(turn),v[1],v[2]*Math.cos(turn)-v[0]*Math.sin(turn)];
     for(const i of [1,2,3,4,5,6,9,12,13,16]) {
       const [p,parent]=rest[i], v=sub(p,rest[parent][0]);
-      if(i<5) v[2]+=lean*lengths[i];
-      pivots[i]=add(pivots[parent],scale(unit(v),lengths[i]));
+      if(i<4) v[2]+=lean*lengths[i];
+      if(i===4) v[2]*=.60;
+      if(i===5||i===12) { v[1]*=.88; v[2]*=.67; }
+      if(i===6||i===13) { v[1]*=.34; v[2]+=.024; }
+      pivots[i]=add(pivots[parent],scale(unit(i===4?v:twist(v)),lengths[i]));
     }
-    limb(pivots,9,10,11,[.157,.075+jump,-.075],[.08,0,1]);
-    limb(pivots,16,17,18,[-.148,.075+jump,.067],[-.04,0,1]);
+    limb(pivots,9,10,11,[.174,.075+jump,-.048],[.11,0,1]);
+    limb(pivots,16,17,18,[-.163,.075+jump,.065],[-.08,0,1]);
     const support=add(ball,[.18+.12*guide,-.083-.30*guide,-.045+.17*guide]);
     const shooting=add(ball,[-.025,-.112,-.095]);
     limb(pivots,6,7,8,support,[.5,-1,.5]);
-    limb(pivots,13,14,15,shooting,[-.08,-1,.85]);
+    limb(pivots,13,14,15,shooting,[-.04,-1,.96]);
     const shootingFingers=unit([.12,.82-1.62*fold,.33+.59*fold]);
     const fingers=[[-.48,.68-.72*guide,.37],shootingFingers];
     const heldBall=add(ball,sub(pivots[15],shooting));

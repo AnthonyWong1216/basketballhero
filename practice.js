@@ -5,14 +5,14 @@ const RELEASE_SECONDS=.14, RECOVERY_SECONDS=.78;
 const PRACTICE_RIM=[-3.07,3.05,8.65];
 const shotTiming=value=>value<70?'early':value>80?'late':'good';
 const smooth=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
-const SET_POSE=[.16,.23,0,-.12,1.64,.36,0,0];
-const RELEASE_POSE=[.025,.03,.16,-.16,2.15,.36,.38,0];
-const chargePoses=[[0,[.05,.13,0,-.10,1.16,.39,0,0]],[.19,[.14,.24,0,-.10,1.28,.38,0,0]],[.46,SET_POSE]];
+const SET_POSE=[.105,.105,0,-.155,1.73,.36,0,0];
+const RELEASE_POSE=[.014,.015,.16,-.17,2.19,.37,.44,0];
+const chargePoses=[[0,[.04,.075,0,-.115,1.19,.39,0,0]],[.19,[.11,.13,0,-.13,1.30,.39,0,0]],[.46,SET_POSE]];
 const finishPoses=[[0,SET_POSE],[RELEASE_SECONDS,RELEASE_POSE],
-  [.23,[.015,.02,.19,-.17,2.16,.39,.92,1]],
-  [.37,[.055,.08,.09,-.16,2.06,.40,1,1]],
-  [.48,[.14,.19,0,-.15,1.93,.44,1,.82]],
-  [.59,[.07,.14,0,-.16,1.78,.49,1,.58]],
+  [.23,[.014,.02,.19,-.17,2.20,.39,.95,1]],
+  [.37,[.041,.045,.09,-.17,2.08,.40,1,1]],
+  [.48,[.105,.11,0,-.17,1.96,.44,1,.82]],
+  [.59,[.063,.10,0,-.17,1.78,.49,1,.58]],
   [RECOVERY_SECONDS,[.08,.16,0,-.24,1.10,.42,1,.35]]];
 function shotPose(keys,time) {
   const i=keys.findIndex(([at])=>at>time);
@@ -118,7 +118,7 @@ function createPractice() {
   }
   function camera() {
     const [x,,z]=facing();
-    const eye=add(position,[-x*3.55-z*1.08,2.42,-z*3.55+x*1.08]);
+    const eye=add(position,[-x*3.35-z*1.38,2.28,-z*3.35+x*1.38]);
     // Look past the shoulder so both the player and the basket are visible.
     const target=add(position,[x*2.65-z*.33,1.72,z*2.65+x*.33]);
     return {eye,target};
