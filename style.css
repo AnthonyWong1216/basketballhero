@@ -24,7 +24,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .move button { background: #142524ed; font-size: 18px; }
 .move button:first-child { grid-column: 2; }
 .move button:nth-child(2) { grid-column: 1; }
-.player-card, .shot-ui, #shoot { position: fixed; background: #142524ed; border: 1px solid #ffffff46; border-radius: 12px; }
+.player-card, .shot-ui { position: fixed; background: #142524ed; border: 1px solid #ffffff46; border-radius: 12px; }
 .player-card { display: flex; align-items: center; gap: 10px; top: 143px; left: clamp(12px, 3vw, 36px); padding: 7px 13px 7px 7px; pointer-events: none; }
 .player-icon { display: grid; place-items: center; width: 40px; height: 48px; border-radius: 7px; color: #182525; background: #ffd193; font-weight: 800; }
 .player-card p { margin-top: 1px; }
@@ -44,8 +44,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .sweet-label { position: absolute; left: 52px; top: 29%; transform: translateY(-50%); color: #a2ffba; font-size: 11px; white-space: nowrap; }
 #shot-result { margin-top: 2px; font-size: 12px; color: #efe9d7; }
 .shot-ui[data-result="good"] #shot-result, .shot-ui[data-result="early"] #shot-result, .shot-ui[data-result="late"] #shot-result { color: var(--shot-color); }
-#shoot { display: none; right: clamp(12px, 4vw, 52px); bottom: 106px; touch-action: none; }
-@media (pointer: coarse) { #shoot { display: block; } }
+.touch-pad { display: none; }
 [hidden] { display: none !important; }
 dialog { width: min(780px, calc(100% - 24px)); max-height: 90dvh; padding: 20px; border-radius: 14px; background: #142524; color: inherit; border: 1px solid #ffffff44; }
 dialog::backdrop { background: #071211ad; }
@@ -73,3 +72,33 @@ dialog h2 { margin: 0; }
 #mocap-reset { width: 100%; margin-top: 8px; padding: 5px 7px; font-size: 12px; }
 body.drag-over #court { outline: 3px dashed #6ceea0; outline-offset: -8px; }
 @media (max-width: 560px) { .tools { top: 102px; left: 12px; right: 12px; width: fit-content; flex-wrap: wrap; } .intro { padding: 9px 13px; } .player-card { top: 158px; } .wardrobe { top: 231px; } .mocap-panel { top: 282px; } }
+@media (any-pointer: coarse) {
+  body[data-mode="practice"] { --pad-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  body[data-mode="practice"] .intro { display: none; }
+  body[data-mode="practice"] .tools { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); left: auto; width: auto; }
+  body[data-mode="practice"] .tools button { padding: 7px 8px; }
+  .player-card { top: calc(max(8px, env(safe-area-inset-top)) + 50px); }
+  .player-icon { width: 30px; height: 34px; }
+  .wardrobe { top: calc(max(8px, env(safe-area-inset-top)) + 117px); }
+  .mocap-panel { top: calc(max(8px, env(safe-area-inset-top)) + 153px); width: auto; }
+  .wardrobe[open], .mocap-panel[open] { z-index: 4; max-height: 55dvh; overflow: auto; }
+  .shot-ui { top: auto; bottom: calc(var(--pad-bottom) + 105px); right: max(12px, env(safe-area-inset-right)); transform: none; width: 92px; padding: 5px; }
+  .shot-gauge { height: clamp(62px, 15dvh, 108px); }
+  .shot-arc { width: 42px; }
+  .sweet-label { left: 38px; font-size: 10px; }
+  body[data-mode="practice"] .info .tag { display: none; }
+  body[data-mode="practice"] .info > div { padding: 4px 7px; }
+  body[data-mode="practice"] #hint { font-size: 11px; margin: 0; }
+  .touch-pad { display: block; }
+  #joystick, .action-buttons { position: fixed; bottom: var(--pad-bottom); z-index: 2; }
+  #joystick, .action-buttons button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #joystick { display: grid; place-items: center; left: max(14px, env(safe-area-inset-left)); width: clamp(96px, 28vw, 124px); aspect-ratio: 1; border: 2px solid #fff8e980; border-radius: 50%; background: #1425248c; }
+  #knob { width: 48%; aspect-ratio: 1; border-radius: 50%; background: #ffd193df; box-shadow: 0 3px 10px #0006; pointer-events: none; }
+  .action-buttons { right: max(14px, env(safe-area-inset-right)); display: flex; align-items: end; gap: 8px; pointer-events: none; }
+  .action-buttons button { display: grid; place-content: center; min-width: 64px; width: clamp(64px, 18vw, 82px); aspect-ratio: 1; border-radius: 50%; padding: 0; pointer-events: auto; }
+  .action-buttons b { font-size: 26px; line-height: 1; }
+  .action-buttons small { font-size: 10px; margin-top: 4px; }
+  #shoot { background: #ffd193; color: #202521; margin-bottom: 21px; }
+  #dash { background: #253d38ed; }
+  .action-buttons button:active { filter: brightness(.8); }
+}

@@ -59,9 +59,9 @@ function createSkinnedPlayer() {
       return [0,1,2].map(k=>(a[j+k]+(b[j+k]-a[j+k])*f)*(mirror&&k===0?-1:1));
     });
   }
-  function update(dt,forward,right,feet,dribble) {
+  function update(dt,forward,right,feet,dribble,dash=0) {
     const kind=Math.abs(right)>Math.abs(forward)*.85?'side':forward>.05?'forward':forward<-.05?'backward':'idle';
-    const [start,end]=ranges[kind], step=dt*(kind==='idle'?25:30), period=end-start-6;
+    const [start,end]=ranges[kind], step=dt*(kind==='idle'?25:30+dash*13), period=end-start-6;
     clock+=step;
     const t=clock%period;
     let target=take(kind,start+6+t,kind==='side'&&right<0);
@@ -71,9 +71,9 @@ function createSkinnedPlayer() {
     }
     const mix=pose?1-Math.exp(-dt*24):1;
     pose=target.map((p,i)=>mix===1?p:add(scale(pose[i],1-mix),scale(p,mix)));
-    return solve(pose,feet,dribble);
+    return solve(pose,feet,dribble,dash*Math.sign(forward));
   }
-  function solve(target,feet,dribble) {
+  function solve(target,feet,dribble,drive) {
     const pivots=[];
     for(let i=0;i<rest.length;i++) {
       const [,parent]=rest[i];
@@ -93,7 +93,7 @@ function createSkinnedPlayer() {
       const [p,parent]=rest[i], neutral=sub(p,rest[parent][0]);
       const captured=sub(source[i],source[parent]);
       const v=blend(captured,neutral,i<3?.62:.77);
-      if(i<3) v[2]+=.12*load*lengths[i];
+      if(i<3) v[2]+=(.12*load+.24*drive)*lengths[i];
       pivots[i]=add(pivots[parent],scale(unit(v),lengths[i]));
     }
     for(const [clavicle,shoulder,elbow,wrist,sign] of [[5,6,7,8,1],[12,13,14,15,-1]]) {
@@ -147,7 +147,7 @@ function createSkinnedPlayer() {
     pivots[joint]=add(add(start,scale(d,along)),scale(bend,Math.sqrt(Math.max(0,a*a-along*along))));
     pivots[end]=add(start,scale(d,reach));
   }
-  function shooter({dip,lean,jump,ball,guide,fold,toe=0},base=null,mix=1) {
+  function shooter({dip,lean,jump,ball,guide,fold,toe=0,steps=null},base=null,mix=1) {
     const hips=[0,.947-dip+jump,-.052-dip*.25], pivots=[hips];
     // Slight counter-clockwise alignment so the right shoulder and elbow track the rim.
     const turn=.17-.065*guide, twist=v=>[v[0]*Math.cos(turn)+v[2]*Math.sin(turn),v[1],v[2]*Math.cos(turn)-v[0]*Math.sin(turn)];
@@ -160,11 +160,11 @@ function createSkinnedPlayer() {
       pivots[i]=add(pivots[parent],scale(unit(i===4?v:twist(v)),lengths[i]));
     }
     const ankle=.075+jump+.16*Math.sin(toe);
-    limb(pivots,9,10,11,[.170,ankle,-.048],[.14,0,1]);
-    limb(pivots,16,17,18,[-.164,ankle,.054],[-.13,0,1]);
+    limb(pivots,9,10,11,steps?.[0] || [.170,ankle,-.048],[.14,0,1]);
+    limb(pivots,16,17,18,steps?.[1] || [-.164,ankle,.054],[-.13,0,1]);
     // Curry one-motion release: right elbow tucked tightly under the ball and
     // left guide hand staying high beside the head through the follow-through.
-    const support=add(ball,[.142+.135*guide,-.034-.058*guide,-.032+.058*guide]);
+    const support=add(ball,[.142+.155*guide,-.034-(steps ? .57 : .14)*guide,-.032+.058*guide]);
     const shooting=add(ball,[-.012,-.116,-.082]);
     limb(pivots,6,7,8,support,[.62,-1,.46]);
     limb(pivots,13,14,15,shooting,[.06,-1,.95]);

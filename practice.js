@@ -16,6 +16,16 @@ const RELEASE_SECONDS = .155, RECOVERY_SECONDS = .76;
 const shotTiming = value => value < 70 ? 'early' : value > 80 ? 'late' : 'good';
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const BALL_RADIUS = .121, STRIDE_SECONDS = .40;
+const LAYUP_RELEASE = .48, LAYUP_END = .87, LAYUP_RANGE = 4.6;
+const LAYUP_POSES = [
+  [0, [.07,.19,-.22,1.02,.33,0,0]],
+  [.15, [.11,.16,-.19,1.23,.36,0,0]],
+  [.30, [.14,.10,-.17,1.52,.37,.25,0]],
+  [LAYUP_RELEASE, [.015,.035,-.17,2.05,.43,1,.12]],
+  [.60, [.04,.055,-.20,1.94,.42,1,.55]],
+  [.75, [.15,.15,-.22,1.45,.38,1,.32]],
+  [LAYUP_END, [.06,.10,-.25,1.04,.34,1,0]],
+];
 
 // Curry-style one-motion jumper fallback when no external GLB/BVH mocap is loaded.
 const SET_POSE = [.108, .125, -.108, 1.63, .312, 0, 0];
@@ -128,7 +138,7 @@ export function createPractice(threeScene) {
   yipGeo.setIndex(new THREE.BufferAttribute(athlete.indices, 1));
   const yipMesh = new THREE.Mesh(
     yipGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0.04, side: THREE.DoubleSide })
+    [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0.04, side: THREE.DoubleSide })]
   );
   yipMesh.castShadow = true;
   yipMesh.receiveShadow = true;
@@ -152,11 +162,11 @@ export function createPractice(threeScene) {
 
   let phase = 0, chargeStart = null, pending = null, flight = null, pose = null, side = 1, nextSide = 1;
   let bounce = dribbleFrame(0, 1, 1, .92), bounceHeight = .92, strideTime = 0, strideBlend = 0, strideSpeed = 0, strideDir = 1;
-  let vx = 0, vz = 0;
+  let vx = 0, vz = 0, layup = null, dashBlend = 0;
   let made = 0, attempts = 0;
   let camEye = null, camTarget = null;
 
-  const facing = () => unit([PRACTICE_RIM[0] - position[0], 0, PRACTICE_RIM[2] - position[2]]);
+  const facing = () => layup?.direction || unit([PRACTICE_RIM[0] - position[0], 0, PRACTICE_RIM[2] - position[2]]);
   const toWorld = p => {
     const [x, , z] = facing();
     return [position[0] + p[0] * z + p[2] * x, p[1], position[2] - p[0] * x + p[2] * z];
@@ -173,7 +183,7 @@ export function createPractice(threeScene) {
   const percentage = time => clamp((time - chargeStart) * 100 / SHOT_MS, 0, 100);
 
   function begin(time) {
-    if (pending || flight || chargeStart !== null) return false;
+    if (layup || pending || flight || chargeStart !== null) return false;
     chargeStart = time;
     meter(0, '蓄力中', 'idle');
     if (mocap.hasShotClip) mocap.beginCharge();
@@ -181,10 +191,55 @@ export function createPractice(threeScene) {
   }
 
   function cancel() {
+    if (layup) {
+      layup = null;
+      meter(0, '按住蓄力', 'idle');
+    }
     if (chargeStart === null) return;
     chargeStart = null;
-    meter(0, '按住右鍵', 'idle');
+    meter(0, '按住蓄力', 'idle');
     if (mocap.active) mocap.cancelCharge();
+  }
+
+  function tryLayup(time, quiet = false) {
+    if (layup || pending || flight || chargeStart !== null) return false;
+    const distance = Math.hypot(PRACTICE_RIM[0] - position[0], PRACTICE_RIM[2] - position[2]);
+    if (mocap.active || distance > LAYUP_RANGE) {
+      if (!quiet) meter(0, mocap.active ? '上籃請先切回內建 Yip' : '靠近籃框再上籃', 'idle');
+      return false;
+    }
+    const direction = facing();
+    const courtLimit = (-3.99 - position[0]) / Math.max(.001, direction[0]);
+    layup = { time, start: position.slice(), direction, travel: Math.max(0, Math.min(2.55, distance - .92, courtLimit)), released: false };
+    vx = vz = 0;
+    meter(0, '收球上籃', 'idle');
+    return true;
+  }
+
+  // Right-left gather, left-foot takeoff, right knee lift. Foot targets in
+  // local space counteract root travel during each stance interval.
+  const layupTravel = t => t < .32 ? .70 * clamp(t / .32, 0, 1) : .70 + .30 * smooth((t - .32) / .42);
+  function layupPose(move, t) {
+    const frame = shotPose(LAYUP_POSES, t);
+    const air = clamp((t - .32) / .39, 0, 1);
+    frame.jump = .34 * 4 * air * (1 - air);
+    frame.ball[1] += frame.jump;
+    const stride = move.travel;
+    const path = at => stride * layupTravel(at);
+    const offset = path(t);
+    const feet = (plantAt, liftAt, initial, lane) => {
+      const lift = t < plantAt ? .09 * Math.sin(Math.PI * clamp((t - initial) / (plantAt - initial), 0, 1)) : 0;
+      const spot = path(plantAt) + .12;
+      const swing = smooth((t - initial) / (plantAt - initial));
+      const follow = smooth((t - liftAt) / (.74 - liftAt));
+      return [lane,.075 + frame.jump + lift, (path(initial) - .13 + (spot - path(initial) + .13) * swing - offset) * (1-follow) + .07*follow];
+    };
+    const right = feet(.15,.20,0,-.155), left = feet(.30,.32,.10,.165);
+    const knee = Math.sin(Math.PI * clamp((t-.22)/.49,0,1));
+    right[1] += .28*knee;
+    right[2] += .30*knee;
+    frame.steps = [left,right];
+    return frame;
   }
 
   function release(time) {
@@ -226,23 +281,28 @@ export function createPractice(threeScene) {
 
   function score() { $('score').textContent = `命中 ${made} / 出手 ${attempts}`; }
 
-  function update(time, dt, forward, right) {
+  function update(time, dt, forward, right, dash = false) {
+    if (mocap.active && layup) cancel();
     const moving = Math.max(1, Math.hypot(forward, right));
-    const shooting = chargeStart !== null || pending !== null;
+    const shooting = chargeStart !== null || pending !== null || layup !== null;
     const sideways = Math.abs(right) > Math.abs(forward) * .85;
-    const speed = shooting ? 0 : sideways ? 2.85 : 3.75;
+    const sprinting = dash && !shooting && Boolean(forward || right);
+    const speed = shooting ? 0 : sprinting ? (sideways ? 4.35 : 5.75) : sideways ? 2.85 : 3.75;
     const response = 1 - Math.exp(-dt * (shooting ? 14 : 11));
     vx += (forward * speed / moving - vx) * response;
     vz += (right * speed / moving - vz) * response;
     if (Math.abs(vx) < .025) vx = 0;
     if (Math.abs(vz) < .025) vz = 0;
-    const x = clamp(position[0] + vx * dt, -26, -5.05);
-    const z = clamp(position[2] + vz * dt, 2.0, 15.3);
+    const layAge = layup ? Math.max(0,(time - layup.time)/1000) : 0;
+    const drive = layup ? add(layup.start,scale(layup.direction,layup.travel*layupTravel(layAge))) : null;
+    const x = drive ? drive[0] : clamp(position[0] + vx * dt, -26, -3.99);
+    const z = drive ? drive[2] : clamp(position[2] + vz * dt, 2.0, 15.3);
     const dx = x - position[0], dz = z - position[2], distance = Math.hypot(dx, dz);
     position[0] = x; position[2] = z;
 
-    const striding = Math.abs(dz) > Math.abs(dx) * .85 && dt > 0 && Math.abs(dz) / dt > .15;
+    const striding = !layup && Math.abs(dz) > Math.abs(dx) * .85 && dt > 0 && Math.abs(dz) / dt > .15;
     const settle = 1 - Math.exp(-dt * 15);
+    dashBlend += (Number(sprinting && distance > 0) - dashBlend) * settle;
     strideBlend += (Number(striding) - strideBlend) * settle;
     if (striding) {
       const direction = Math.sign(dz);
@@ -262,12 +322,13 @@ export function createPractice(threeScene) {
       }),
     } : null;
 
-    if (chargeStart === null && !pending && !flight) {
-      phase += dt * (distance > 0 ? 2.48 : 2.18);
+    if (!shooting && !flight) {
+      phase += dt * ((distance > 0 ? 2.48 : 2.18) - .36*dashBlend);
       if (phase >= 1) { phase %= 1; side = nextSide; nextSide = striding && right < 0 ? 0 : 1; }
     }
     bounceHeight += ((striding ? (side !== nextSide ? .73 : .79) : distance > 0 ? .85 : .92) - bounceHeight) * settle;
     if (!shooting && !flight) bounce = dribbleFrame(phase, side, nextSide, bounceHeight);
+    if (!shooting && !flight) bounce.ball[2] += dashBlend * .13;
 
     const curSpeed = dt > 0 ? distance / dt : 0;
     const chargeProg = chargeStart !== null ? clamp((time - chargeStart) / SHOT_MS, 0, 1) : 0;
@@ -287,9 +348,22 @@ export function createPractice(threeScene) {
       }
     } else {
       yipMesh.visible = true;
-      const base = athlete.update(dt, dt ? dx / dt : 0, dt ? dz / dt : 0, feet, bounce);
+      const base = athlete.update(dt, dt ? dx / dt : 0, dt ? dz / dt : 0, feet, bounce, dashBlend);
       pose = base;
-      if (chargeStart !== null) {
+      if (layup) {
+        const mix = smooth(layAge/.11) * (1-smooth((layAge-.73)/(LAYUP_END-.73)));
+        pose = athlete.shooter(layupPose(layup, layAge), base, mix);
+        if (!layup.released && layAge >= LAYUP_RELEASE) {
+          layup.released = true;
+          const releaseRoot = add(layup.start,scale(layup.direction,layup.travel*layupTravel(LAYUP_RELEASE)));
+          const from = add(toWorld(athlete.shooter(layupPose(layup,LAYUP_RELEASE)).ball),sub(releaseRoot,position));
+          flight = {from, to:[...PRACTICE_RIM], time:layup.time+LAYUP_RELEASE*1000, duration:.49, good:true, scored:false, layup:true};
+          attempts++;
+          score();
+          meter(0,'上籃出手','idle');
+        }
+        if (layAge >= LAYUP_END) layup = null;
+      } else if (chargeStart !== null) {
         const held = Math.max(0, (time - chargeStart) / 1000);
         pose = athlete.shooter(shotPose(chargePoses, held), base, smooth(held / .20));
       } else if (pending) {
@@ -339,7 +413,7 @@ export function createPractice(threeScene) {
       const t = Math.max(0, (time - flight.time) / 1000) / flight.duration;
       if (t <= 1) {
         ball = add(flight.from, scale(sub(flight.to, flight.from), t));
-        ball[1] += (1.52 + flight.duration * .42) * 4 * t * (1 - t);
+        ball[1] += (flight.layup ? .52 : 1.52 + flight.duration * .42) * 4 * t * (1 - t);
       } else {
         const tail = (t - 1) * flight.duration;
         ball = add(flight.to, [flight.good ? -.23 * tail : .9 * tail, -2.8 * tail - 1.6 * tail * tail, 0]);
@@ -390,8 +464,8 @@ export function createPractice(threeScene) {
 
   function camera(dt = 0.016) {
     const [x, , z] = facing();
-    const jumpLift = pending ? 0.14 : 0;
-    const goalEye = add(position, [-x * 3.55 - z * 1.12, 2.24 + jumpLift, -z * 3.55 + x * 1.12]);
+    const jumpLift = pending || layup ? 0.14 : 0, follow = 3.55+.55*dashBlend;
+    const goalEye = add(position, [-x * follow - z * 1.12, 2.24 + jumpLift, -z * follow + x * 1.12]);
     const goalTarget = add(position, [x * 2.85 - z * .24, 1.72 + jumpLift * 0.5, z * 2.85 + x * .24]);
     const k = camEye ? 1 - Math.exp(-dt * 9) : 1;
     camEye = camEye ? camEye.map((v, i) => v + (goalEye[i] - v) * k) : goalEye;
@@ -401,6 +475,7 @@ export function createPractice(threeScene) {
 
   return {
     begin,
+    tryLayup,
     release,
     cancel,
     update,

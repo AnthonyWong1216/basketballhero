@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>山邊球場｜3D / VR</title>
-  <link rel="stylesheet" href="style.css?v=three3">
+  <link rel="stylesheet" href="style.css?v=touch1">
   <script type="importmap">
     {
       "imports": {
@@ -14,8 +14,8 @@
     }
   </script>
   <script src="assets/player-data.js" defer></script>
-  <script src="player.js?v=three3" defer></script>
-  <script type="module" src="scene.js?v=three3"></script>
+  <script src="player.js?v=drive1" defer></script>
+  <script type="module" src="scene.js?v=touch1"></script>
 </head>
 <body>
   <canvas id="court" aria-label="立體籃球場，可拖動視角"></canvas>
@@ -68,9 +68,15 @@
         <span class="sweet-label">70–80%</span>
       </div>
       <strong id="charge-value" aria-hidden="true">0%</strong>
-      <p id="shot-result" role="status">按住右鍵</p>
+      <p id="shot-result" role="status">按住蓄力</p>
     </div>
-    <button id="shoot" type="button" aria-label="按住蓄力，放開投籃">按住投籃</button>
+    <div class="touch-pad" aria-label="觸控操作">
+      <div id="joystick" role="group" aria-label="移動搖桿"><span id="knob" aria-hidden="true"></span></div>
+      <div class="action-buttons">
+        <button id="dash" type="button" aria-label="B：按住衝刺，近框點按上籃"><b>B</b><small>衝刺／上籃</small></button>
+        <button id="shoot" type="button" aria-label="A：按住蓄力，放開投籃"><b>A</b><small>射波</small></button>
+      </div>
+    </div>
   </section>
   <div id="move" class="move" hidden aria-label="移動">
     <button data-key="KeyW" aria-label="向前">↑</button>
