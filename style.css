@@ -29,14 +29,19 @@ button:disabled { opacity: .55; cursor: wait; }
 .player-icon { display: grid; place-items: center; width: 40px; height: 48px; border-radius: 7px; color: #182525; background: #ffd193; font-weight: 800; }
 .player-card p { margin-top: 1px; }
 #aim { position: fixed; transform: translate(-50%,-50%); font: 800 23px/1 system-ui,sans-serif; text-shadow: 0 1px 4px #000; pointer-events: none; }
-.shot-ui { top: 47%; right: clamp(12px, 4vw, 52px); transform: translateY(-35%); width: 112px; padding: 10px 9px; pointer-events: none; --shot-color: #ff746f; }
+.shot-ui { top: 47%; right: clamp(12px, 4vw, 52px); transform: translateY(-45%); width: 122px; padding: 10px 9px; pointer-events: none; --shot-color: #ff746f; }
 .shot-ui[data-result="good"] { --shot-color: #6ceea0; }
-.shot-gauge { position: relative; height: clamp(22.2px, 4.8vh, 36.6px); margin: 7px 0; }
+.shot-gauge { position: relative; height: clamp(126px, 24vh, 166px); margin: 4px 0 6px; }
 #charge { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.shot-track { position: absolute; inset: 0 auto 0 0; width: 23px; overflow: hidden; border: 1px solid #ffffff70; border-radius: 6px; background: #091515; }
-.shot-track i { position: absolute; inset: auto 0 0; height: 0%; background: var(--shot-color); }
-.shot-track b { position: absolute; inset: auto 0 70%; height: 10%; background: #6ceea047; border-block: 1px solid #81ffac; }
-.sweet-label { position: absolute; left: 29px; bottom: 75%; transform: translateY(50%); color: #a2ffba; font-size: 11px; white-space: nowrap; }
+.shot-arc { display: block; width: 64px; height: 100%; overflow: visible; filter: drop-shadow(0 2px 6px #00000080); }
+.shot-arc path { fill: none; }
+.arc-frame { stroke: #e6ece8a8; stroke-width: 15; stroke-linecap: round; }
+.arc-track { stroke: #0d1a1ae8; stroke-width: 11.5; stroke-linecap: round; }
+.arc-sweet { stroke: #6ceea058; stroke-width: 11.5; stroke-dasharray: 0 70 10 100; }
+.arc-fill { stroke: var(--shot-color); stroke-width: 11.5; stroke-linecap: butt; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.shot-ui[data-result="good"] .arc-fill { filter: drop-shadow(0 0 6px #6ceea0cc); }
+.arc-ticks { stroke: #9effbf; stroke-width: 15; stroke-dasharray: 0 69.4 1.2 8.8 1.2 100; }
+.sweet-label { position: absolute; left: 52px; top: 29%; transform: translateY(-50%); color: #a2ffba; font-size: 11px; white-space: nowrap; }
 #shot-result { margin-top: 2px; font-size: 12px; color: #efe9d7; }
 .shot-ui[data-result="good"] #shot-result, .shot-ui[data-result="early"] #shot-result, .shot-ui[data-result="late"] #shot-result { color: var(--shot-color); }
 #shoot { display: none; right: clamp(12px, 4vw, 52px); bottom: 106px; touch-action: none; }

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>山邊球場｜3D / VR</title>
-  <link rel="stylesheet" href="style.css?v=cloth1">
+  <link rel="stylesheet" href="style.css?v=curry1">
   <script src="assets/player-data.js" defer></script>
-  <script src="player.js?v=retro1" defer></script>
-  <script src="practice.js?v=retro1" defer></script>
+  <script src="player.js?v=curry1" defer></script>
+  <script src="practice.js?v=curry1" defer></script>
   <script src="scene.js?v=cloth1" defer></script>
 </head>
 <body>
@@ -41,7 +41,13 @@
       <div class="tag">出手時機</div>
       <div class="shot-gauge">
         <meter id="charge" min="0" max="100" value="0" aria-label="投籃蓄力百分比"></meter>
-        <div class="shot-track" aria-hidden="true"><i id="charge-fill"></i><b></b></div>
+        <svg class="shot-arc" viewBox="0 0 64 166" aria-hidden="true">
+          <path class="arc-frame" d="M 42 154 Q 56 82 20 14"></path>
+          <path class="arc-track" d="M 42 154 Q 56 82 20 14"></path>
+          <path class="arc-sweet" pathLength="100" d="M 42 154 Q 56 82 20 14"></path>
+          <path id="charge-fill" class="arc-fill" pathLength="100" d="M 42 154 Q 56 82 20 14"></path>
+          <path class="arc-ticks" pathLength="100" d="M 42 154 Q 56 82 20 14"></path>
+        </svg>
         <span class="sweet-label">70–80%</span>
       </div>
       <strong id="charge-value" aria-hidden="true">0%</strong>

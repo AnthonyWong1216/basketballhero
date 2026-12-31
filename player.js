@@ -148,8 +148,9 @@ function createSkinnedPlayer() {
     pivots[end]=add(start,scale(d,reach));
   }
   function shooter({dip,lean,jump,ball,guide,fold,toe=0},base=null,mix=1) {
-    const hips=[0,.947-dip+jump,-.052-dip*.27], pivots=[hips];
-    const turn=.19-.095*guide, twist=v=>[v[0]*Math.cos(turn)+v[2]*Math.sin(turn),v[1],v[2]*Math.cos(turn)-v[0]*Math.sin(turn)];
+    const hips=[0,.947-dip+jump,-.052-dip*.25], pivots=[hips];
+    // Slight counter-clockwise alignment so the right shoulder and elbow track the rim.
+    const turn=.17-.065*guide, twist=v=>[v[0]*Math.cos(turn)+v[2]*Math.sin(turn),v[1],v[2]*Math.cos(turn)-v[0]*Math.sin(turn)];
     for(const i of [1,2,3,4,5,6,9,12,13,16]) {
       const [p,parent]=rest[i], v=sub(p,rest[parent][0]);
       if(i<4) v[2]+=lean*lengths[i];
@@ -159,14 +160,16 @@ function createSkinnedPlayer() {
       pivots[i]=add(pivots[parent],scale(unit(i===4?v:twist(v)),lengths[i]));
     }
     const ankle=.075+jump+.16*Math.sin(toe);
-    limb(pivots,9,10,11,[.173,ankle,-.057],[.15,0,1]);
-    limb(pivots,16,17,18,[-.166,ankle,.061],[-.14,0,1]);
-    const support=add(ball,[.151+.20*guide,-.049-.27*guide,-.04+.085*guide]);
-    const shooting=add(ball,[-.014,-.118,-.086]);
-    limb(pivots,6,7,8,support,[.68,-1,.38]);
-    limb(pivots,13,14,15,shooting,[.035,-1,.91]);
-    const shootingFingers=unit([.08,.90-1.82*fold,.31+.52*fold]);
-    const fingers=[[-.48,.68-.72*guide,.37],shootingFingers];
+    limb(pivots,9,10,11,[.170,ankle,-.048],[.14,0,1]);
+    limb(pivots,16,17,18,[-.164,ankle,.054],[-.13,0,1]);
+    // Curry one-motion release: right elbow tucked tightly under the ball and
+    // left guide hand staying high beside the head through the follow-through.
+    const support=add(ball,[.142+.135*guide,-.034-.058*guide,-.032+.058*guide]);
+    const shooting=add(ball,[-.012,-.116,-.082]);
+    limb(pivots,6,7,8,support,[.62,-1,.46]);
+    limb(pivots,13,14,15,shooting,[.06,-1,.95]);
+    const shootingFingers=unit([.04,.92-1.92*fold,.28+.58*fold]);
+    const fingers=[[-.42,.78-.22*guide,.36],shootingFingers];
     const heldBall=add(ball,sub(pivots[15],shooting));
     if(base&&mix<1) {
       const p=pivots.map((point,i)=>add(scale(base.pivots[i],1-mix),scale(point,mix)));

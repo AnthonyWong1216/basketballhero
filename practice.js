@@ -1,24 +1,25 @@
 'use strict';
 
 const SHOT_MS=800;
-const RELEASE_SECONDS=.17, RECOVERY_SECONDS=.76;
+const RELEASE_SECONDS=.155, RECOVERY_SECONDS=.76;
 const PRACTICE_RIM=[-3.07,3.05,8.65];
 const shotTiming=value=>value<70?'early':value>80?'late':'good';
 const smooth=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
 const BALL_RADIUS=.121, STRIDE_SECONDS=.40;
-// Compact right-handed jumper: pocket, knee load, eyebrow, high finish.
-const SET_POSE=[.137,.14,-.139,1.66,.322,0,0];
-const RELEASE_POSE=[.012,.018,-.152,2.03,.345,.78,.20];
-const chargePoses=[[0,[.038,.08,-.195,1.02,.395,0,0]],
-  [.17,[.080,.12,-.19,1.13,.37,0,0]],
-  [.36,[.142,.155,-.17,1.36,.365,0,0]],
-  [.60,SET_POSE],[.80,[.119,.10,-.135,1.75,.305,0,0]]];
+// Curry-style one-motion jumper: compact dip, centerline lift to forehead set
+// point, synchronized jump-and-push release, high guide hand & crisp gooseneck.
+const SET_POSE=[.108,.125,-.108,1.63,.312,0,0];
+const RELEASE_POSE=[.008,.014,-.098,2.07,.332,.82,.25];
+const chargePoses=[[0,[.042,.085,-.165,1.03,.385,0,0]],
+  [.16,[.132,.155,-.150,1.12,.365,0,0]],
+  [.34,[.158,.165,-.128,1.34,.345,0,0]],
+  [.56,SET_POSE],[.80,[.082,.095,-.102,1.72,.305,0,0]]];
 const finishPoses=[[0,SET_POSE],[RELEASE_SECONDS,RELEASE_POSE],
-  [.235,[.016,.025,-.152,2.026,.355,1,1]],
-  [.39,[.044,.065,-.16,1.94,.39,1,.97]],
-  [.49,[.159,.16,-.18,1.79,.45,1,.79]],
-  [.62,[.074,.09,-.22,1.33,.43,1,.44]],
-  [RECOVERY_SECONDS,[.041,.08,-.24,1.12,.41,1,.25]]];
+  [.22,[.010,.018,-.096,2.065,.342,1,1]],
+  [.40,[.032,.052,-.106,1.98,.372,1,.98]],
+  [.50,[.135,.145,-.135,1.82,.415,.95,.82]],
+  [.63,[.065,.085,-.190,1.38,.410,.85,.42]],
+  [RECOVERY_SECONDS,[.038,.075,-.235,1.12,.405,.80,.20]]];
 function shotPose(keys,time) {
   const i=keys.findIndex(([at])=>at>time);
   const a=keys[Math.max(0,(i<0?keys.length:i)-1)], b=keys[i]||a;
@@ -50,7 +51,7 @@ function createPractice() {
   };
   function meter(value,message,result=shotTiming(value)) {
     $('charge').value=value;
-    $('charge-fill').style.height=`${value}%`;
+    $('charge-fill').style.strokeDashoffset=`${100-value}`;
     $('charge-value').textContent=`${Math.round(value)}%`;
     $('shot-ui').dataset.result=result;
     if(message && $('shot-result').textContent!==message) $('shot-result').textContent=message;
@@ -84,11 +85,11 @@ function createPractice() {
     const initial=1-smooth(t/RELEASE_SECONDS), set=shotPose(finishPoses,0);
     for(const key of ['dip','lean']) frame[key]+=(shot.first[key]-set[key])*initial;
     frame.ball=add(frame.ball,scale(sub(shot.first.ball,set.ball),initial));
-    // Match the ball to the rising body; land before bending to absorb impact.
-    const air=clamp((t-.032)/.385,0,1);
-    frame.jump=.225*4*air*(1-air);
+    // One-motion power transfer: rise into the jump as the ball pushes up from the forehead.
+    const air=clamp((t-.014)/.405,0,1);
+    frame.jump=.24*4*air*(1-air);
     frame.ball[1]+=frame.jump;
-    frame.toe=.28*(smooth(t/.032)-smooth((t-.04)/.13))+.17*(smooth((t-.31)/.085)-smooth((t-.417)/.045));
+    frame.toe=.30*(smooth(t/.028)-smooth((t-.038)/.13))+.18*(smooth((t-.325)/.085)-smooth((t-.419)/.048));
     return frame;
   }
   function launch(time,shot) {
