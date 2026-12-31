@@ -16,7 +16,7 @@ const RELEASE_SECONDS = .155, RECOVERY_SECONDS = .76;
 const shotTiming = value => value < 70 ? 'early' : value > 80 ? 'late' : 'good';
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const BALL_RADIUS = .121, STRIDE_SECONDS = .40;
-const LAYUP_RELEASE = .48, LAYUP_END = .87, LAYUP_RANGE = 4.6;
+const LAYUP_RELEASE = .48, LAYUP_END = .87, LAYUP_RANGE = 4.6, LAYUP_RUN = .5;
 const LAYUP_POSES = [
   [0, [.07,.19,-.22,1.02,.33,0,0]],
   [.15, [.11,.16,-.19,1.23,.36,0,0]],
@@ -210,15 +210,22 @@ export function createPractice(threeScene) {
     }
     const direction = facing();
     const courtLimit = (-3.99 - position[0]) / Math.max(.001, direction[0]);
-    layup = { time, start: position.slice(), direction, travel: Math.max(0, Math.min(2.55, distance - .92, courtLimit)), released: false };
+    const total = Math.max(0, Math.min(distance - .92, courtLimit));
+    const travel = Math.min(2.0, total * .6);
+    layup = { time, start: position.slice(), direction, travel, runDist: total - travel, released: false };
     vx = vz = 0;
-    meter(0, '收球上籃', 'idle');
+    meter(0, '助跑上籃', 'idle');
     return true;
   }
 
   // Right-left gather, left-foot takeoff, right knee lift. Foot targets in
   // local space counteract root travel during each stance interval.
   const layupTravel = t => t < .32 ? .70 * clamp(t / .32, 0, 1) : .70 + .30 * smooth((t - .32) / .42);
+  const layupRoot = (move, age) => {
+    const u = clamp(age / LAYUP_RUN, 0, 1);
+    const along = age < LAYUP_RUN ? move.runDist * u * (.6 + .4 * u) : move.runDist + move.travel * layupTravel(age - LAYUP_RUN);
+    return add(move.start, scale(move.direction, along));
+  };
   function layupPose(move, t) {
     const frame = shotPose(LAYUP_POSES, t);
     const air = clamp((t - .32) / .39, 0, 1);
@@ -294,7 +301,8 @@ export function createPractice(threeScene) {
     if (Math.abs(vx) < .025) vx = 0;
     if (Math.abs(vz) < .025) vz = 0;
     const layAge = layup ? Math.max(0,(time - layup.time)/1000) : 0;
-    const drive = layup ? add(layup.start,scale(layup.direction,layup.travel*layupTravel(layAge))) : null;
+    const running = layup !== null && layAge < LAYUP_RUN, layT = layAge - LAYUP_RUN;
+    const drive = layup ? layupRoot(layup, layAge) : null;
     const x = drive ? drive[0] : clamp(position[0] + vx * dt, -26, -3.99);
     const z = drive ? drive[2] : clamp(position[2] + vz * dt, 2.0, 15.3);
     const dx = x - position[0], dz = z - position[2], distance = Math.hypot(dx, dz);
@@ -302,7 +310,7 @@ export function createPractice(threeScene) {
 
     const striding = !layup && Math.abs(dz) > Math.abs(dx) * .85 && dt > 0 && Math.abs(dz) / dt > .15;
     const settle = 1 - Math.exp(-dt * 15);
-    dashBlend += (Number(sprinting && distance > 0) - dashBlend) * settle;
+    dashBlend += (Number((sprinting && distance > 0) || (running && distance > 0)) - dashBlend) * settle;
     strideBlend += (Number(striding) - strideBlend) * settle;
     if (striding) {
       const direction = Math.sign(dz);
@@ -322,13 +330,14 @@ export function createPractice(threeScene) {
       }),
     } : null;
 
-    if (!shooting && !flight) {
+    const dribbling = (!shooting || running) && !flight;
+    if (dribbling) {
       phase += dt * ((distance > 0 ? 2.48 : 2.18) - .36*dashBlend);
       if (phase >= 1) { phase %= 1; side = nextSide; nextSide = striding && right < 0 ? 0 : 1; }
     }
     bounceHeight += ((striding ? (side !== nextSide ? .73 : .79) : distance > 0 ? .85 : .92) - bounceHeight) * settle;
-    if (!shooting && !flight) bounce = dribbleFrame(phase, side, nextSide, bounceHeight);
-    if (!shooting && !flight) bounce.ball[2] += dashBlend * .13;
+    if (dribbling) bounce = dribbleFrame(phase, side, nextSide, bounceHeight);
+    if (dribbling) bounce.ball[2] += dashBlend * .13;
 
     const curSpeed = dt > 0 ? distance / dt : 0;
     const chargeProg = chargeStart !== null ? clamp((time - chargeStart) / SHOT_MS, 0, 1) : 0;
@@ -350,19 +359,21 @@ export function createPractice(threeScene) {
       yipMesh.visible = true;
       const base = athlete.update(dt, dt ? dx / dt : 0, dt ? dz / dt : 0, feet, bounce, dashBlend);
       pose = base;
-      if (layup) {
-        const mix = smooth(layAge/.11) * (1-smooth((layAge-.73)/(LAYUP_END-.73)));
-        pose = athlete.shooter(layupPose(layup, layAge), base, mix);
-        if (!layup.released && layAge >= LAYUP_RELEASE) {
+      if (layup && running) {
+        pose = base;
+      } else if (layup) {
+        const mix = smooth(layT/.11) * (1-smooth((layT-.73)/(LAYUP_END-.73)));
+        pose = athlete.shooter(layupPose(layup, layT), base, mix);
+        if (!layup.released && layT >= LAYUP_RELEASE) {
           layup.released = true;
-          const releaseRoot = add(layup.start,scale(layup.direction,layup.travel*layupTravel(LAYUP_RELEASE)));
+          const releaseRoot = layupRoot(layup, LAYUP_RUN + LAYUP_RELEASE);
           const from = add(toWorld(athlete.shooter(layupPose(layup,LAYUP_RELEASE)).ball),sub(releaseRoot,position));
-          flight = {from, to:[...PRACTICE_RIM], time:layup.time+LAYUP_RELEASE*1000, duration:.49, good:true, scored:false, layup:true};
+          flight = {from, to:[...PRACTICE_RIM], time:layup.time+(LAYUP_RUN+LAYUP_RELEASE)*1000, duration:.49, good:true, scored:false, layup:true};
           attempts++;
           score();
           meter(0,'上籃出手','idle');
         }
-        if (layAge >= LAYUP_END) layup = null;
+        if (layT >= LAYUP_END) layup = null;
       } else if (chargeStart !== null) {
         const held = Math.max(0, (time - chargeStart) / 1000);
         pose = athlete.shooter(shotPose(chargePoses, held), base, smooth(held / .20));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPractice, PRACTICE_RIM } from './practice.js?v=touch1';
+import { createPractice } from './practice.js?v=run1';
 
 // Geometry is in metres. Four adjacent courts approximate the photo layout.
 const canvas = document.querySelector('#court');
@@ -532,8 +532,6 @@ function start() {
   setMode('practice');
   const walkDirection = () => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
 
-  const rimProj = new THREE.Vector3();
-
   function renderFrame(time) {
     const delta = Math.min((time - previous) / 1000, .05);
     previous = time;
@@ -571,16 +569,6 @@ function start() {
       camera.position.set(eye[0], eye[1], eye[2]);
       camera.lookAt(target[0], target[1], target[2]);
       camera.updateMatrixWorld();
-
-      if (mode === 'practice') {
-        rimProj.set(PRACTICE_RIM[0], PRACTICE_RIM[1] + .29, PRACTICE_RIM[2]).project(camera);
-        const aim = $('aim');
-        aim.hidden = rimProj.z > 1 || Math.abs(rimProj.x) > .93 || Math.abs(rimProj.y) > .93;
-        if (!aim.hidden) {
-          aim.style.left = `${50 * (rimProj.x + 1)}%`;
-          aim.style.top = `${50 * (1 - rimProj.y)}%`;
-        }
-      }
     }
 
     renderer.render(scene, camera);

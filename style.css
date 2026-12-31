@@ -28,7 +28,6 @@ button:disabled { opacity: .55; cursor: wait; }
 .player-card { display: flex; align-items: center; gap: 10px; top: 143px; left: clamp(12px, 3vw, 36px); padding: 7px 13px 7px 7px; pointer-events: none; }
 .player-icon { display: grid; place-items: center; width: 40px; height: 48px; border-radius: 7px; color: #182525; background: #ffd193; font-weight: 800; }
 .player-card p { margin-top: 1px; }
-#aim { position: fixed; transform: translate(-50%,-50%); font: 800 23px/1 system-ui,sans-serif; text-shadow: 0 1px 4px #000; pointer-events: none; }
 .shot-ui { top: 47%; right: clamp(12px, 4vw, 52px); transform: translateY(-45%); width: 122px; padding: 10px 9px; pointer-events: none; --shot-color: #ff746f; }
 .shot-ui[data-result="good"] { --shot-color: #6ceea0; }
 .shot-gauge { position: relative; height: clamp(126px, 24vh, 166px); margin: 4px 0 6px; }
