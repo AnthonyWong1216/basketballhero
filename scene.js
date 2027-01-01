@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPractice } from './practice.js?v=novr1';
+import { createPractice, PRACTICE_RIM } from './practice.js';
 
 // Geometry is in metres. Four adjacent courts approximate the photo layout.
 const canvas = document.querySelector('#court');
@@ -301,28 +301,30 @@ function createSkyDome() {
 }
 
 function start() {
-  const touch = matchMedia('(any-pointer: coarse)');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch.matches ? 1.25 : 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.xr.enabled = true;
+
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xdbe0cf, 45, 235);
 
   const camera = new THREE.PerspectiveCamera(45, Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight), 0.12, 600);
-  scene.add(camera);
+  const xrRig = new THREE.Group();
+  xrRig.add(camera);
+  scene.add(xrRig);
 
   // Real outdoor golden-daylight PBR lighting & soft shadows
   scene.add(new THREE.HemisphereLight(0xc8e4f8, 0x5c6d58, 0.95));
   const dirLight = new THREE.DirectionalLight(0xfff1d6, 2.05);
   dirLight.position.set(-28, 42, 22);
   dirLight.castShadow = true;
-  const shadowSize = touch.matches ? 1024 : 2048;
-  dirLight.shadow.mapSize.set(shadowSize, shadowSize);
+  dirLight.shadow.mapSize.set(2048, 2048);
   dirLight.shadow.bias = -0.0005;
   dirLight.shadow.normalBias = 0.03;
   dirLight.shadow.camera.near = 6;
@@ -356,45 +358,15 @@ function start() {
   let mode = 'orbit', az = .30, elevation = .60, zoom = 59;
   const spawn = [-7, 1.68, 13.3];
   let player = [...spawn], yaw = 2.7, pitch = -.07;
-  let previous = performance.now();
+  let session = null, previous = performance.now();
   const keys = new Set(), pointers = new Map(), buttons = new Map();
 
   const practice = createPractice(scene);
   practice.mocap.setStatusCallback(msg => { $('mocap-status').textContent = msg; });
+  practice.mocap.tryAutoload();
 
   let activeShot = null;
   const cancelShot = () => { activeShot = null; practice.cancel(); };
-  const joystick = $('joystick'), knob = $('knob');
-  let stickId = null, stickF = 0, stickR = 0, dashHold = null;
-  function resetStick() {
-    stickId = null; stickF = stickR = 0;
-    knob.style.transform = '';
-  }
-  function resetInput() {
-    keys.clear(); buttons.clear(); pointers.clear();
-    dashHold = null; resetStick(); cancelShot();
-  }
-  function moveStick(e) {
-    if (e.pointerId !== stickId) return;
-    const box = joystick.getBoundingClientRect(), radius = (box.width - knob.offsetWidth) / 2;
-    const x = (e.clientX - box.left - box.width / 2) / radius;
-    const y = (e.clientY - box.top - box.height / 2) / radius;
-    const length = Math.hypot(x, y), bounded = Math.max(1, length);
-    knob.style.transform = `translate(${x / bounded * radius}px,${y / bounded * radius}px)`;
-    const amount = clamp((length - .13) / .87, 0, 1) / (length || 1);
-    stickF = -y * amount; stickR = x * amount;
-  }
-  joystick.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || stickId !== null || mode !== 'practice') return;
-    e.preventDefault();
-    stickId = e.pointerId;
-    joystick.setPointerCapture(stickId);
-    moveStick(e);
-  });
-  joystick.addEventListener('pointermove', moveStick);
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(type, e => {
-    if (e.pointerId === stickId) resetStick();
-  });
 
   function applyOutfit() {
     const top = $('outfit-top').value, shorts = $('outfit-shorts').value;
@@ -409,7 +381,6 @@ function start() {
     $('outfit-' + piece).addEventListener('change', applyOutfit);
     $(piece + '-color').addEventListener('input', () => { $('outfit-' + piece).value = 'yip2'; applyOutfit(); });
   }
-  applyOutfit();
 
   // Mocap / GLB / BVH controls
   async function handleMocapUpload(file, slot) {
@@ -478,7 +449,7 @@ function start() {
     image.src = source;
   }
   $('outfit-photo').onclick = () => {
-    resetInput();
+    cancelShot(); keys.clear(); buttons.clear();
     $('outfit-picker').showModal();
     if (photoRequest === 0 && location.protocol === 'file:') loadOutfitPhoto('charater/yip2.jpg');
   };
@@ -505,29 +476,22 @@ function start() {
   });
 
   const held = k => keys.has(k) || [...buttons.values()].includes(k);
-  function updateHint() {
-    $('hint').textContent = {
-      orbit: '拖曳旋轉 · 滾輪或雙指縮放', walk: '拖曳轉頭 · WASD、方向鍵或螢幕按鈕移動',
-      practice: touch.matches ? '搖桿移動 · A 按住蓄力，放開射波 · B 按住衝刺，近框點按上籃' : 'WASD／方向鍵移動 · Shift 衝刺 · 近框 E 上籃 · 右鍵蓄力投籃',
-    }[mode];
-  }
   function setMode(next) {
-    resetInput(); mode = next;
-    document.body.dataset.mode = mode;
+    cancelShot(); mode = next; keys.clear(); buttons.clear(); pointers.clear();
     for (const id of ['walk', 'orbit', 'practice']) $(id).setAttribute('aria-pressed', String(id === mode));
     $('mode').textContent = { orbit: '01 / 全場視角', walk: '02 / 第一人稱', practice: '03 / 第三人稱練習' }[mode];
-    updateHint();
-    $('move').hidden = mode !== 'walk';
+    $('hint').textContent = { orbit: '拖曳旋轉 · 滾輪或雙指縮放', walk: '拖曳轉頭 · WASD、方向鍵或螢幕按鈕移動', practice: 'WASD／方向鍵移動 · 按住右鍵蓄力，放開投籃 · 可拖放 .glb / .bvh 動捕檔' }[mode];
+    $('move').hidden = mode === 'orbit';
     $('practice-hud').hidden = mode !== 'practice';
     practice.setVisible(mode === 'practice');
   }
   $('orbit').onclick = () => setMode('orbit');
   $('walk').onclick = () => setMode('walk');
   $('practice').onclick = () => setMode('practice');
-  $('references').addEventListener('click', resetInput);
-  touch.addEventListener('change', () => { resetInput(); updateHint(); });
-  setMode('practice');
+  $('references').addEventListener('click', () => { keys.clear(); buttons.clear(); cancelShot(); });
   const walkDirection = () => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+
+  const rimProj = new THREE.Vector3();
 
   function renderFrame(time) {
     const delta = Math.min((time - previous) / 1000, .05);
@@ -552,8 +516,7 @@ function start() {
         const f = Number(held('KeyW') || held('ArrowUp')) - Number(held('KeyS') || held('ArrowDown'));
         const r = Number(held('KeyD') || held('ArrowRight')) - Number(held('KeyA') || held('ArrowLeft'));
         if (mode === 'practice') {
-          const dash = held('ShiftLeft') || held('ShiftRight') || (dashHold !== null && time - dashHold.start >= 190);
-          practice.update(time, delta, clamp(f + stickF,-1,1), clamp(r + stickR,-1,1), dash);
+          practice.update(time, delta, f, r);
           ({ eye, target } = practice.camera(delta));
         } else {
           const step = delta * 5 / Math.max(1, Math.hypot(r, f));
@@ -562,9 +525,20 @@ function start() {
           eye = player; target = add(eye, walkDirection());
         }
       }
+      xrRig.position.set(0, 0, 0);
       camera.position.set(eye[0], eye[1], eye[2]);
       camera.lookAt(target[0], target[1], target[2]);
       camera.updateMatrixWorld();
+
+      if (mode === 'practice') {
+        rimProj.set(PRACTICE_RIM[0], PRACTICE_RIM[1] + .29, PRACTICE_RIM[2]).project(camera);
+        const aim = $('aim');
+        aim.hidden = rimProj.z > 1 || Math.abs(rimProj.x) > .93 || Math.abs(rimProj.y) > .93;
+        if (!aim.hidden) {
+          aim.style.left = `${50 * (rimProj.x + 1)}%`;
+          aim.style.top = `${50 * (1 - rimProj.y)}%`;
+        }
+      }
     }
 
     renderer.render(scene, camera);
@@ -594,7 +568,7 @@ function start() {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => pointers.delete(e.pointerId));
   canvas.addEventListener('contextmenu', e => { if (mode === 'practice') e.preventDefault(); });
   canvas.addEventListener('mousedown', e => {
-    if (e.button !== 2 || mode !== 'practice' || activeShot !== null) return;
+    if (e.button !== 2 || mode !== 'practice' || session || activeShot !== null) return;
     e.preventDefault();
     if (practice.begin(performance.now())) activeShot = 'mouse';
   });
@@ -602,8 +576,7 @@ function start() {
     if (e.button === 2 && activeShot === 'mouse') { activeShot = null; practice.release(performance.now()); }
   });
   $('shoot').addEventListener('pointerdown', e => {
-    if (e.button !== 0 || mode !== 'practice' || activeShot !== null || !practice.begin(performance.now())) return;
-    e.preventDefault();
+    if (e.button !== 0 || session || activeShot !== null || !practice.begin(performance.now())) return;
     activeShot = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
   });
@@ -617,34 +590,41 @@ function start() {
     if (mode === 'orbit') { e.preventDefault(); zoom = clamp(zoom * Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? .025 : .0012), -.35, .35)), 14, 100); }
   }, { passive: false });
   window.addEventListener('keydown', e => {
-    if ($('photos').open || $('outfit-picker').open || e.target.closest?.('select,input,textarea,summary')) return;
-    if (mode === 'practice' && e.code === 'KeyE') {
-      e.preventDefault();
-      if (!e.repeat) practice.tryLayup(performance.now());
-    } else if ((mode !== 'orbit' && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) ||
-               (mode === 'practice' && /^Shift(Left|Right)$/.test(e.code))) {
-      e.preventDefault(); keys.add(e.code);
-    }
-  });
-  $('dash').addEventListener('pointerdown', e => {
-    if (e.button !== 0 || mode !== 'practice' || dashHold !== null) return;
-    e.preventDefault();
-    dashHold = { id: e.pointerId, start: performance.now() };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('dash').addEventListener(type, e => {
-    if (dashHold?.id !== e.pointerId) return;
-    const tap = performance.now() - dashHold.start < 190;
-    dashHold = null;
-    if (type === 'pointerup' && tap) practice.tryLayup(performance.now(), true);
+    if (mode !== 'orbit' && !$('photos').open && !$('outfit-picker').open && !e.target.closest?.('select,input,button,summary') && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); keys.add(e.code); }
   });
   window.addEventListener('keyup', e => keys.delete(e.code));
-  window.addEventListener('blur', resetInput);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
+  window.addEventListener('blur', () => { keys.clear(); buttons.clear(); pointers.clear(); cancelShot(); });
   for (const button of document.querySelectorAll('[data-key]')) {
     button.addEventListener('pointerdown', e => { buttons.set(e.pointerId, button.dataset.key); button.setPointerCapture(e.pointerId); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, e => buttons.delete(e.pointerId));
   }
+
+  $('vr').onclick = async () => {
+    if (!navigator.xr || !window.isSecureContext || location.protocol === 'file:') {
+      notice('VR 需要支援 WebXR 的頭盔瀏覽器，並從 HTTPS 或本機 localhost 開啟。'); return;
+    }
+    let active;
+    $('vr').disabled = true;
+    try {
+      active = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+      session = active;
+      const startPos = mode === 'walk' ? player : spawn;
+      xrRig.position.set(startPos[0], 0, startPos[2]);
+      active.addEventListener('end', () => {
+        if (session === active) session = null;
+        xrRig.position.set(0, 0, 0);
+        $('vr').disabled = false;
+      }, { once: true });
+      cancelShot();
+      await renderer.xr.setSession(active);
+      notice('');
+    } catch (error) {
+      if (active) await active.end().catch(() => {});
+      $('vr').disabled = false;
+      notice('無法開啟 VR。請確認頭盔已連線，並使用支援 WebXR 的瀏覽器。');
+      console.warn(error);
+    }
+  };
 }
 
 function notice(text) { $('notice').textContent = text; $('notice').hidden = !text; }
@@ -660,5 +640,5 @@ try { start(); }
 catch (error) {
   console.error(error);
   notice('無法啟動 3D。請在支援 WebGL 並啟用硬體加速的瀏覽器開啟。');
-  for (const id of ['orbit', 'walk', 'practice']) $(id).disabled = true;
+  for (const id of ['orbit', 'walk', 'practice', 'vr']) $(id).disabled = true;
 }
